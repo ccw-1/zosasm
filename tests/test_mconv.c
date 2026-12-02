@@ -341,11 +341,68 @@ static void test_maclib_forms(void) {
     CHECK_MSG(strstr(x, "F'1'") != NULL && strstr(x, "F'2'") != NULL && !strstr(x, "ZA4"), "block comment expansion: %s", x);
 }
 
+/* computed AGO, the infix INDEX and shift operators, &SYSOPT_XOBJECT (found converting LE's CEE macros) */
+static void test_cee_forms(void) {
+    int nw = 0;
+    char *c, *x;
+    c = convert("         MACRO\n         SEL   &N\n         AGO   (&N).A,.B,.C  pick\n         DC    C'OTHER'\n"
+                "         MEXIT\n.A       DC    C'ONE'\n         MEXIT\n.B       DC    C'TWO'\n         MEXIT\n"
+                ".C       DC    C'THREE'\n         MEND\n",
+                0, &nw);
+    CHECK_MSG(strstr(c, "#macro SEL(") != NULL && count(c, "#goto") == 0, "computed AGO:\n%s", c);
+    x = expand(xasprintf("%s    SEL   2\n", c));
+    CHECK_MSG(strstr(x, "C'TWO'") && !strstr(x, "C'ONE'") && !strstr(x, "C'OTHER'") && !strstr(x, "ZA4"),
+              "computed AGO 2: %s", x);
+    x = expand(xasprintf("%s    SEL   3\n", c));
+    CHECK_MSG(strstr(x, "C'THREE'") != NULL && !strstr(x, "ZA4"), "computed AGO 3: %s", x);
+    x = expand(xasprintf("%s    SEL   9\n", c));
+    CHECK_MSG(strstr(x, "C'OTHER'") && !strstr(x, "C'TWO'"), "computed AGO out of range falls through: %s", x);
+    x = expand(xasprintf("%s    SEL   0\n", c));
+    CHECK_MSG(strstr(x, "C'OTHER'") != NULL, "computed AGO 0 falls through: %s", x);
+    c = convert("         MACRO\n         SHF   &V\n         LCLA  &A,&B,&C,&D\n&A       SETA  (&V SLL 3)\n"
+                "&B       SETA  ((&V SRL 1) SLL 1)\n&C       SETA  (',A,B,&V,' INDEX ',B,')\n"
+                "&D       SETA  (&V SRA 1)\n         DC    C'&A|&B|&C|&D'\n         MEND\n",
+                0, &nw);
+    CHECK_MSG(strstr(c, "#macro SHF(") != NULL, "infix operators:\n%s", c);
+    x = expand(xasprintf("%s    SHF   5\n", c));
+    CHECK_MSG(strstr(x, "C'40|4|3|2'") != NULL && !strstr(x, "ZA4"), "infix operators expansion: %s", x);
+    /* HLASM checked on a real assembler: SLL and SLA wrap to 32 bits, a count of 32 gives 0 */
+    c = convert("         MACRO\n         WRP\n         LCLA  &A,&B,&C,&D,&E\n&A       SETA  (X'80000000' SLL 1)\n"
+                "&B       SETA  (X'7FFFFFFF' SLL 4)+16\n&C       SETA  (1 SLL 32)\n"
+                "&D       SETA  (1 SLL 30)\n&E       SETA  (-16 SLA 2)+64\n"
+                "         DC    C'&A|&B|&C|&D|&E'\n         MEND\n",
+                0, &nw);
+    x = expand(xasprintf("%s    WRP\n", c));
+    CHECK_MSG(strstr(x, "C'0|0|0|1073741824|0'") != NULL && !strstr(x, "ZA4"), "32 bit wrap of SLL/SLA: %s", x);
+    c = convert("         MACRO\n         XO\n         AIF   (&SYSOPT_XOBJECT).G\n         DC    C'ELF'\n"
+                "         MEXIT\n.G        DC    C'GOFF'\n         MEND\n",
+                0, &nw);
+    CHECK_MSG(strstr(c, "sys.opt_xobject") != NULL, "xobject:\n%s", c);
+    x = expand(xasprintf("%s    XO\n", c));
+    CHECK_MSG(strstr(x, "C'GOFF'") != NULL && !strstr(x, "ZA4"), "xobject expansion (GOFF): %s", x);
+    /* excess positional operands: an error by default, accepted and ignored with extra_args (HLASM) */
+    {
+        const char *mac = "         MACRO\n         ONE   &A\n         DC    C'&A'\n         MEND\n";
+        ConvOptions o;
+        c = convert(mac, 0, &nw);
+        x = expand(xasprintf("%s    ONE   a,b\n", c));
+        CHECK_MSG(strstr(x, "ZA4102") != NULL, "excess operands are an error by default: %s", x);
+        conv_options_default(&o);
+        o.member = 1;
+        o.extra_args = 1;
+        c = hlasm_convert(mac, strlen(mac), "t.asm", &o, NULL, &nw);
+        CHECK_MSG(strstr(c, "#macro ONE(a, rest...)") != NULL, "extra_args header:\n%s", c);
+        x = expand(xasprintf("%s    ONE   a,b\n", c));
+        CHECK_MSG(strstr(x, "C'a'") != NULL && !strstr(x, "ZA4"), "excess operands ignored: %s", x);
+    }
+}
+
 int main(void) {
     test_equivalence();
     test_shapes();
     test_features();
     test_post();
     test_maclib_forms();
+    test_cee_forms();
     TEST_MAIN_END();
 }

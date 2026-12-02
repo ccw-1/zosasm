@@ -24,6 +24,7 @@ void conv_options_default(ConvOptions *o) {
     o->inc_ext = ".inc";
     o->flat = 0;
     o->keep_goto = 0;
+    o->extra_args = 0;
     o->comment_macros = 0;
     o->member = 0;
     o->copy_dir = NULL;
@@ -579,6 +580,7 @@ static void macro_def(Conv *c, size_t macro_first, size_t *pi) {
     memset(&mo, 0, sizeof mo);
     mo.flat = c->o.flat;
     mo.keep_goto = c->o.keep_goto;
+    mo.extra_args = c->o.extra_args;
     mo.warn = macro_warn;
     mo.user = c;
     i = start + 1;
@@ -671,6 +673,7 @@ static void open_finish(Conv *c) {
     memset(&mo, 0, sizeof mo);
     mo.flat = c->o.flat;
     mo.keep_goto = c->o.keep_goto;
+    mo.extra_args = c->o.extra_args;
     mo.warn = macro_warn;
     mo.user = c;
     memset(&p, 0, sizeof p);

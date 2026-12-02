@@ -21,6 +21,7 @@ typedef Vec(MHStmt) MHStmtVec;
 typedef struct {
     int flat; /* no structure recovery: #label / #goto for every sequence symbol */
     int keep_goto; /* leave #goto where the structure cannot show a jump (default: a dispatch loop) */
+    int extra_args; /* every macro accepts and ignores excess positional operands, as HLASM does */
     void (*warn)(void *user, int line, const char *msg);
     void *user;
 } MConvOptions;

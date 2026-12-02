@@ -348,6 +348,7 @@ static int xp_depth(XP *p) {
 }
 static void xp_undepth(XP *p) { if (p->depth > 0) p->depth--; }
 static E parse_add(XP *p);
+static E infix_ops(XP *p, E a);
 static E parse_prim(XP *p);
 
 static int hl_start(int c) { return za_isalpha(c) || c == '_' || c == '$' || c == '@' || c == '#'; }
@@ -397,6 +398,7 @@ static E sys_ref(XP *p, const char *hl) {
     if (!strcmp(hl, "SYSSTYP")) return e_make(xstrdup("sys.sectype"), P_ATOM, T_STR);
     if (!strcmp(hl, "SYSMAC")) return e_make(xstrdup("sys.macro"), P_ATOM, T_STR);
     if (!strcmp(hl, "SYSPARM")) return e_make(xstrdup("sys.parm"), P_ATOM, T_STR);
+    if (!strcmp(hl, "SYSOPT_XOBJECT")) return e_make(xstrdup("sys.opt_xobject"), P_ATOM, T_INT);
     if (!strcmp(hl, "SYSLOC")) return e_make(xstrdup("sys.loc"), P_ATOM, T_STR);
     if (!strcmp(hl, "SYSDATE")) return e_make(xstrdup("sys.date"), P_ATOM, T_STR);
     if (!strcmp(hl, "SYSDATC")) return e_make(xstrdup("sys.datc"), P_ATOM, T_STR);
@@ -679,6 +681,8 @@ static E parse_prim(XP *p) {
             }
             e = parse_or(p);
             skipb(p);
+            e = infix_ops(p, e);
+            skipb(p);
             if (p->s[p->i] != ')') {
                 fail(m, "missing ) in an expression");
                 xp_undepth(p);
@@ -738,6 +742,39 @@ static E parse_prim(XP *p) {
     fail(m, "unexpected character '%c' in a conditional assembly expression", c ? c : '?');
     if (c) p->i++;
     return dummy_str();
+}
+
+/* HLASM's logical-expression format of the string and shift operators, always written inside
+ * parentheses: (s1 INDEX s2), (a SLL n), (a SRL n)... A shift count uses the rightmost six bits. */
+static E infix_ops(XP *p, E a) {
+    static const char *const W[] = {"INDEX", "SLA", "SLL", "SRA", "SRL", NULL};
+    int k;
+    for (;;) {
+        for (k = 0; W[k]; k++)
+            if (word_at(p, W[k])) break;
+        if (!W[k]) return a;
+        if (k == 0) {
+            E b = parse_add(p);
+            a = mkoff(e_make(xasprintf("index(%s, %s)", as_str(a).txt, as_str(b).txt), P_ATOM, T_INT), 1);
+        } else {
+            E b = as_int(parse_add(p));
+            E x = as_int(a);
+            if (b.lit) {
+                b = e_lit(b.lv & 63);
+            } else {
+                b = e_make(xasprintf("(%s & 63)", par(b, P_ATOM)), P_ATOM, T_INT);
+            }
+            if (k == 4) /* SRL: the 32 bit operand as unsigned */
+                x = e_make(xasprintf("(%s & 0xFFFFFFFF)", par(x, P_ATOM)), P_ATOM, T_INT);
+            if (k == 1 || k == 2) /* SLA, SLL: the result wraps to a signed 32 bit value */
+                a = e_make(xasprintf("((((%s << %s) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)", par(x, P_ATOM),
+                                     par(b, P_ATOM)),
+                           P_ATOM, T_INT);
+            else
+                a = e_make(xasprintf("(%s >> %s)", par(x, P_ATOM), par(b, P_ATOM)), P_ATOM, T_INT);
+        }
+        skipb(p);
+    }
 }
 
 static E parse_un(XP *p) {
@@ -1269,6 +1306,32 @@ static void conv_ainsert(MC *m, const MHStmt *s) {
     node(m, N_CODE, t, NULL, NULL, NULL, s->remark);
 }
 
+/* AGO (expr).A,.B,.C: branch to the expr-th symbol; any other value falls through. Written as one
+ * conditional branch per symbol (expr == 1 -> .A, expr == 2 -> .B ...), which the flow recovery
+ * turns into a switch. */
+static void conv_computed_ago(MC *m, const MHStmt *s) {
+    XP p;
+    E c;
+    OperandVec ov = {0};
+    size_t k;
+    p.m = m;
+    p.s = s->operands;
+    p.i = 0;
+    p.depth = 0;
+    c = as_int(parse_prim(&p));
+    skipb(&p);
+    if (p.s[p.i] != '.') {
+        fail(m, "the sequence symbols of the computed AGO are missing");
+        return;
+    }
+    split_operands(&ov, p.s + p.i);
+    for (k = 0; k < ov.n; k++) {
+        E t = mk_rel('=', c, e_lit((int64_t)k + 1));
+        char *tg = seq_target(m, ov.v[k].text);
+        node(m, N_COND, NULL, t.txt, mk_not(t).txt, tg, k + 1 == ov.n ? s->remark : NULL);
+    }
+}
+
 static void conv_stmt(MC *m, const MHStmt *s) {
     m->line = s->line;
     if (s->kind == MH_ASMCOMMENT) {
@@ -1315,7 +1378,7 @@ static void conv_stmt(MC *m, const MHStmt *s) {
         }
         if (is_op(op, "AGO")) {
             if (s->operands[0] == '(') {
-                fail(m, "a computed AGO is not converted");
+                conv_computed_ago(m, s);
                 return;
             }
             node(m, N_GOTO, NULL, NULL, NULL, seq_target(m, s->operands), s->remark);
@@ -1497,7 +1560,7 @@ char *mconv_macro(const MHStmtVec *st, const MConvOptions *o, char **why) {
         const MHStmt *s = &st->v[pre];
         if (s->kind == MH_ASMCOMMENT || s->kind == MH_MACCOMMENT) buf_printf(&out, "*%s\n", s->text);
     }
-    rest = mentions_syslist(st);
+    rest = mentions_syslist(st) || o->extra_args;
     buf_puts(&out, buf_cstr(&inner));
     buf_printf(&out, "%s\n", header(&m, rest));
     hoisted(&m, &out);

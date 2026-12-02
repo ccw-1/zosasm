@@ -1960,6 +1960,7 @@ MVal sys_value(Ctx *c, const char *name, int *ok) {
     if (!strcmp(name, "system_id")) return v_str("zosasm " ZASM_VERSION_STR);
     if (!strcmp(name, "stmt")) return v_int(c->ms->stmt);
     if (!strcmp(name, "opt_elf")) return v_int(c->ms->elf);
+    if (!strcmp(name, "opt_xobject")) return v_int(!c->ms->elf); /* HLASM &SYSOPT_XOBJECT: GOFF output */
     if (!strcmp(name, "opt_strict_registers")) return v_int(za_strict_registers);
     if (!strcmp(name, "opt_ascii")) return v_int(za_ascii != 0);
     if (!strcmp(name, "opt_ebcdic")) return v_int(za_ascii == 0);

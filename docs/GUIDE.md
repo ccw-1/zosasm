@@ -2041,6 +2041,7 @@ toolchain; it understands the *form* of HLASM statements, and since C1 it conver
 | `-macro-dir DIR` | convert every member `DIR/*.mac` like `-m`; `-o` names the output directory (default: next to the members); prints a summary |
 | `-flat` | macros: `#goto`/`#label` for every sequence symbol, no structure recovery |
 | `-keep-goto` | macros: where the flow cannot be structured write `#goto`/`#label` instead of a dispatch loop |
+| `-extra-args` | macros: accept and ignore excess positional operands as HLASM does (every macro gets a trailing `rest...` parameter) |
 | `-copy-dir DIR` | `COPY` inside a macro reads `DIR/MEMBER.mac` (with `-macro-dir` the library directory is the default) |
 | `-macro-path DIR` | write `#pragma macro_path "DIR"` at the start of the converted file (repeatable); use it when the converted `.zmac` files are not next to the `.za` |
 | `-comment-macros` | leave macro definitions as comments (the behaviour before C1) |
@@ -2168,8 +2169,8 @@ fix them by hand; zosasm then fails on them with a message that names the
 line.
 
 * **Macro definitions** are converted (section 16.4); a definition that uses
-  something not converted (`COPY` without `-copy-dir`, `SETAF`/`SETCF`, a
-  computed `AGO`, created `&(` names, `AREAD` with operands, a system
+  something not converted (`COPY` without `-copy-dir`, `SETAF`/`SETCF`,
+  created `&(` names, `AREAD` with operands, a system
   variable other than the ones of section 16.4) is commented out and
   reported. Calls of **system macros** (`SAVE`, `RETURN`, `WTO`, `GETMAIN`,
   `STORAGE`, `SYSSTATE`...) are reported as "not an instruction or directive
@@ -2767,7 +2768,8 @@ BUF      DS    CL600
   section), `sys.date` (`mm/dd/yy`), `sys.datc` (`yyyymmdd`), `sys.time`
   (`hh.mm`) and `sys.parm` (the text of `-sysparm`), `sys.asm` (`"zosasm"`),
   `sys.ver`, `sys.system_id`, `sys.clock`, `sys.stmt`, `sys.opt_elf`,
-  `sys.opt_strict_registers`, `sys.opt_ascii` and `sys.opt_ebcdic`. The date and time are
+  `sys.opt_xobject` (1 for GOFF output), `sys.opt_strict_registers`,
+  `sys.opt_ascii` and `sys.opt_ebcdic`. The date and time are
   those of `__DATE__`: `SOURCE_DATE_EPOCH`, and an error with `-reproducible`
   when it is not set.
 * Input and output of the source stream (HLASM `AREAD` and `AINSERT`):

@@ -372,7 +372,8 @@ and `++`/`--` are statements, not expressions.
   kind; `&SYSECT`, `&SYSSTYP`), `sys.macro`, `sys.level` (`&SYSMAC`,
   nesting), `sys.args` (all positional arguments as a list; `&SYSLIST`),
   `sys.argc`, `sys.asm` (`"zosasm"`), `sys.ver`, `sys.system_id`,
-  `sys.clock`, `sys.stmt`, `sys.opt_elf`, `sys.opt_strict_registers`,
+  `sys.clock`, `sys.stmt`, `sys.opt_elf`, `sys.opt_xobject` (1 for GOFF
+  output; `&SYSOPT_XOBJECT`), `sys.opt_strict_registers`,
   `sys.opt_ascii`, `sys.opt_ebcdic`; `__FILE__`, `__LINE__` (the call),
   `__GOFF__`/`__ELF__`, `__ASCII__`/`__EBCDIC__`, `__AMODE__`/`__RMODE__`
   (0, 24, 31 or 64: the last `AMODE`/`RMODE` statement read so far) as in
@@ -450,7 +451,10 @@ Only the **semantics** are carried over. Statement by statement:
 | `ACTR` | dropped (the step limit replaces it) |
 | `AREAD`, `AINSERT`, `COPY`, `MACRO` inside a macro, `&SYSDATE`...`&SYSPARM` | `aread()`, `#insert`, inlined member, a macro of its own, `sys.*` |
 | `OPSYN`, `PUNCH` | kept as model statements (the assembler honours them) |
-| created names `&(...)`, `SETAF`, `SETCF`, computed `AGO` | not converted (the macro is commented out and reported) |
+| computed `AGO (e).A,.B,.C` | one test per symbol (`e == 1`, `e == 2`...), recovered as a `#switch`; any other value falls through |
+| `(s INDEX t)`, `(a SLL n)`, `SLA`, `SRA`, `SRL` | `index(s, t) + 1`, `a << n` wrapped to signed 32 bits, the same for `SLA`, `a >> n`, `(a & 0xFFFFFFFF) >> n`; the count is masked to six bits; `FIND` is not converted |
+| `&SYSOPT_XOBJECT` | `sys.opt_xobject` |
+| created names `&(...)`, `SETAF`, `SETCF` | not converted (the macro is commented out and reported) |
 
 **Control flow.** The converter does not translate branch by branch. A
 quick feasibility check on the library (a crude reading of `AIF`/`AGO`/`MEXIT`

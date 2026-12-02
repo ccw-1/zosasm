@@ -1218,7 +1218,7 @@ three groups and the exit status is 1 only for real failures. Expansions of
 (`tools/oracle_macro_cmp.py`: same statements). The rest of the corpus is not
 compared with HLASM.
 
-**Not done.** `SETAF`/`SETCF`, computed `AGO`, created `&(` symbols, `C'x'`
+**Not done.** `SETAF`/`SETCF`, created `&(` symbols, `C'x'`
 terms in conditional assembly expressions, `AREAD` with operands, macro
 members that are not valid HLASM. A
 `#goto` that leaves a nested loop towards a label after it is written by the

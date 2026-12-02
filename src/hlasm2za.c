@@ -30,6 +30,9 @@ static void usage(FILE *f) {
             "  -flat           macros: #goto/#label for every sequence symbol, no structure recovery\n"
             "  -keep-goto      macros: where the flow cannot be structured, write #goto/#label instead of\n"
             "                  a dispatch loop (a switch on the next block)\n"
+            "  -extra-args     macros: accept and ignore excess positional operands like HLASM (each macro\n"
+            "                  gets a trailing rest... parameter); needed when a macro is called with more\n"
+            "                  operands than its prototype has (IBM's CEEDSA calls CEEDNUT that way)\n"
             "  -comment-macros leave macro definitions as comments (no conversion)\n"
             "  -q              no warnings\n"
             "  -version        print the version\n"
@@ -263,6 +266,8 @@ int main(int argc, char **argv) {
             vec_push(&macro_paths, argv[++i]);
         } else if (!strcmp(a, "-keep-goto")) {
             o.keep_goto = 1;
+        } else if (!strcmp(a, "-extra-args")) {
+            o.extra_args = 1;
         } else if (!strcmp(a, "-flat")) {
             o.flat = 1;
         } else if (!strcmp(a, "-comment-macros")) {
