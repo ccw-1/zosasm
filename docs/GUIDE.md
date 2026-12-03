@@ -53,6 +53,7 @@ printed here is that file, and the test suite assembles each of them.
 | write names, numbers, expressions, quoted symbols | 2 | `symbols.za` |
 | use `#include`, `#define`, `#if`, `-D`, stringify | 3, 15.3 | `prep.za`, `config.za` |
 | write macros with loops, `#if`, `#switch`, keyword arguments, libraries | 19 | `cmacros.za` |
+| convert a real macro library (SCEEMAC, SYS1.MACLIB) | 16.4, 19.4 | |
 | control sections, classes, entry points, externals | 4 | `sections.za` |
 | define data: `DC`, `DS`, `EQU`, `ORG`, literals | 5 | `data.za` |
 | write instructions, name registers, require `%r1` notation | 6, 6.1 | `symbols.za`, `strict.za` |
@@ -2808,8 +2809,55 @@ BUF      DS    CL600
 * `#error`, `#warning`, `#note` give ZA4050, ZA4051, ZA4052 and name the
   macro and the call. Other macro diagnostics are ZA4100 to ZA4130
   (`MACRO.md` section 11).
-* **Not verified against HLASM**: no HLASM was available to compare the
-  expansion of IBM's macros with this implementation.
+* **Not compared with HLASM**: the expansion of IBM's macros was never diffed
+  against HLASM's. Two things stand in for that: every converted macro is
+  expanded in both its flat and its structured form with many argument sets and
+  the output must be identical (`tests/test_mconv.c`), and the converted
+  `CEE.SCEEMAC` and `SYS1.MACLIB` macros assemble and run on z/OS
+  (section 19.4).
+
+### 19.4 A real library: the Language Environment macros
+
+`CEE.SCEEMAC` is a good test for the converter and for the macro language: 71
+assembler macros, heavy conditional assembly, deep nesting, and global
+variables shared between a prologue macro and an epilogue macro.
+
+Convert each member with `-m -extra-args` (section 16.4). `-extra-args` is
+needed because members call others with more operands than the prototype
+declares, as `CEEDSA` calls `CEEDNUT`; without it those calls are errors. All
+71 members convert and none fails. Four warnings are expected:
+
+* `CEEXOPT` branches to three sequence symbols that it never defines
+  (`.thdd11`, `.imfdck1`, `.dyggen`); each branch becomes an `#error`, which is
+  what HLASM reports for an undefined sequence symbol.
+* The extracted copy of `CELAAUTH` is one long line without record separators,
+  so the converter sees a single continued statement and writes an empty
+  macro. A properly extracted member converts normally.
+
+The macros call `SYSSTATE`, which is not in SCEEMAC. It is a member of
+`SYS1.MACLIB` and a macro of its own: it sets the global variables that the LE
+macros then test (`&SYSAM64`, `&SYSASCE`, `&SYSALVL`, ...) and implements
+`AMODE64=`, `ASCENV=`, `ARCHLVL=`, `XPLINK=`, `PUSH`, `POP` and `TEST`. Drop
+`SYSSTATE` and the LE macros take the 31-bit branch of an `AMODE64` test.
+Convert `SYS1.MACLIB` as well and put both directories on the macro path:
+
+```
+zosasm -M cee-zmac -M maclib_zmac program.za
+```
+
+`CELQPRLG` and `CELQEPLG` then generate the prologue, epilogue and program
+prologue area, including the PPA labels that `&SYSNDX` supplies in HLASM, and
+`SYSSTATE` prints one informational warning with the state it set.
+
+Two details matter when such a macro pair is used:
+
+* A `#global` keeps a `sys.*` value after the expansion returns, so a prologue
+  macro can save `sys.ndx` and the epilogue macro can reuse it in labels that
+  must match. The LE prologue does exactly that with `&CEENX`.
+* HLASM symbols are upper case and the LE prologue upper cases the name it is
+  given, so the entry point is `MYROUTINE` and a C caller declares that name.
+  For a mixed case C name, write the prologue by hand or publish an exported
+  data item that holds the entry address.
 
 ## 20. Formatting source: `zafmt`
 
