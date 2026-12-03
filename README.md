@@ -228,21 +228,31 @@ hlasm2za -m -extra-args -o DIR CELQPRLG
 
 one member per call, or `-macro-dir` over a directory of `*.mac` files.
 `-extra-args` is needed because some members call others with more operands
-than the prototype declares (`CEEDSA` calls `CEEDNUT` that way). Of the 71
-members, 71 convert and 0 fail. Four warnings are expected:
+than the prototype declares (`CEEDSA` calls `CEEDNUT` that way). All 71 convert
+and none fail. Four warnings are expected:
 
 * `CEEXOPT` branches to three sequence symbols that are never defined
   (`.thdd11`, `.imfdck1`, `.dyggen`); each branch becomes an `#error`.
 * `CELAAUTH`'s extracted copy is one long line without record separators, so it
   converts to an empty file. A properly extracted member converts normally.
 
-Assemble with `zosasm -M DIR`. `CELQPRLG` and `CELQEPLG` then generate their
-prologue, epilogue and program prologue area, including the PPA labels that
-`&SYSNDX` supplies in HLASM. One line still needs attention: `CELQPRLG` emits
-`SYSSTATE AMODE64=YES`, which zosasm does not accept; comment that line, or
-write the prologue by hand as `zint/glue/` does. `ALIAS` is not needed:
-zosasm symbols are case sensitive and unbounded, so an entry point is named
-directly (see `zint/GLUE.md`).
+The macros call `SYSSTATE`, which is not part of SCEEMAC: it is a member of
+`SYS1.MACLIB` and a macro in its own right. It sets the globals that the LE
+macros test (`&SYSAM64`, `&SYSASCE`, `&SYSALVL`, ...) and implements
+`AMODE64=`, `ASCENV=`, `ARCHLVL=`, `XPLINK=`, `PUSH`, `POP` and `TEST`. Convert
+`SYS1.MACLIB` as well and put both directories on the macro path:
+
+```
+zosasm -M cee-zmac -M maclib_zmac program.za
+```
+
+`CELQPRLG` and `CELQEPLG` then generate the prologue, epilogue and program
+prologue area, including the PPA labels that `&SYSNDX` supplies in HLASM.
+`SYSSTATE` prints one informational warning with the state it set. The entry
+point is upper case, because HLASM symbols are and the LE prologue upper cases
+the name it is given, so C declares the upper case name
+(`extern int64_t ZINT_DOT_F32(...)`). A mixed case C name needs an alias or an
+exported data item that holds the entry address.
 
 ## For AI agents: generate z/OS object code from user input
 
