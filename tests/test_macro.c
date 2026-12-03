@@ -157,6 +157,14 @@ static void test_values(void) {
 static void test_sys(void) {
     expect("sys.ndx is unique",
            "#macro N() {\n    DC C'&sys.ndx'\n#}\n    N\n    N\n", "DC C'0001'|DC C'0002'", "");
+    expect("sys.ndx survives in a global",
+           "#macro A() {\n    #global g = \"\"\n    #g = sys.ndx\n#}\n"
+           "#macro B() {\n    #global g = \"\"\n    DC C'&g'\n#}\n    A\n    B\n",
+           "DC C'0001'", "");
+    expect("sys.label survives in a global",
+           "#macro A() {\n    #global g = \"\"\n    #g = sys.label\n#}\n"
+           "#macro B() {\n    #global g = \"\"\n    DC C'&g'\n#}\nHERE A\n    B\n",
+           "DC C'HERE'", "");
     expect("rest arguments",
            "#macro R(a, rest...) {\n    DC F'&{count(rest)}'\n    #for (let q : rest) {\n        DC F'&q'\n    #}\n#}\n"
            "    R 1,2,3,4\n",

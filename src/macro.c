@@ -96,6 +96,7 @@ struct MacSys {
     int elf;
     StrMap macros; /* upper case name -> Macro */
     StrMap globals; /* lower case name -> MVal */
+    Vec(char *) strs; /* sys.* values that must outlive the frame */
     Frame top;      /* open code variables */
     int depth, aborted;
     long ndx, nexp, stmt;
@@ -1905,12 +1906,21 @@ static void run_code(MacSys *ms, const Code *code, Frame *f) {
 
 char *ma_aread(Ctx *c) { return c->ms->host.aread ? c->ms->host.aread(c->ms->host.user) : NULL; }
 
+/* A sys.* value that comes from a macro frame or a local buffer must outlive
+ * the call: a macro may store it in a #global, which HLASM's &SYSNDX does.
+ * Copy it into the per-assembly pool and return the stable pointer. */
+static const char *sys_str(MacSys *ms, const char *s) {
+    char *c = xstrdup(s);
+    vec_push(&ms->strs, c);
+    return c;
+}
+
 /* ---- built-in values ---------------------------------------------------------------------------- */
 
 MVal sys_value(Ctx *c, const char *name, int *ok) {
     *ok = 1;
-    if (!strcmp(name, "label")) return v_str(c->f->label ? c->f->label : "");
-    if (!strcmp(name, "ndx")) return v_str(c->f->ndx);
+    if (!strcmp(name, "label")) return v_str(sys_str(c->ms, c->f->label ? c->f->label : ""));
+    if (!strcmp(name, "ndx")) return v_str(sys_str(c->ms, c->f->ndx));
     if (!strcmp(name, "macro")) return v_str(c->f->mac ? c->f->mac->name : "");
     if (!strcmp(name, "level")) return v_int(c->f->level);
     if (!strcmp(name, "args")) return c->f->args;
@@ -1945,7 +1955,7 @@ MVal sys_value(Ctx *c, const char *name, int *ok) {
             snprintf(buf, sizeof buf, "%04d%02d%02d", tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday);
         else
             snprintf(buf, sizeof buf, "%02d.%02d", tm->tm_hour, tm->tm_min);
-        return v_str(xstrdup(buf));
+        return v_str(sys_str(c->ms, buf));
     }
     if (!strcmp(name, "__file__")) return v_str(c->f->open ? (c->st ? c->st->file : "") : c->f->call.pos.file);
     if (!strcmp(name, "__line__")) return v_int(c->f->open ? (c->st ? c->st->line : 0) : c->f->call.pos.line);
@@ -1975,7 +1985,7 @@ MVal sys_value(Ctx *c, const char *name, int *ok) {
                  tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday,
                  tm->tm_hour, tm->tm_min, tm->tm_sec,
                  (long)tv.tv_usec);
-        return v_str(xstrdup(buf));
+        return v_str(sys_str(c->ms, buf));
     }
     *ok = 0;
     return v_str("");
@@ -2265,6 +2275,8 @@ void mac_free(MacSys *ms) {
         if (ms->top.vars.v[i].owns_slot) free(ms->top.vars.v[i].slot);
     }
     free(ms->top.vars.v);
+    for (i = 0; i < ms->strs.n; i++) free(ms->strs.v[i]);
+    free(ms->strs.v);
     free(ms);
 }
 
