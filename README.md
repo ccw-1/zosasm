@@ -217,6 +217,33 @@ HLASM conditional assembly (guide chapter 19, `MACRO.md`). `hlasm2za` converts
 existing HLASM `MACRO`..`MEND` definitions into these zosasm macros, recovering
 the control flow so the result is structured (`-m`, `-macro-dir`, `-flat`).
 
+### A real library: the Language Environment macros (SCEEMAC)
+
+The 71 assembler macros of `CEE.SCEEMAC` (`CELQPRLG`, `CELQEPLG`, `CEEPPA`,
+`CEEDSA`, ...) convert with
+
+```
+hlasm2za -m -extra-args -o DIR CELQPRLG
+```
+
+one member per call, or `-macro-dir` over a directory of `*.mac` files.
+`-extra-args` is needed because some members call others with more operands
+than the prototype declares (`CEEDSA` calls `CEEDNUT` that way). Of the 71
+members, 71 convert and 0 fail. Four warnings are expected:
+
+* `CEEXOPT` branches to three sequence symbols that are never defined
+  (`.thdd11`, `.imfdck1`, `.dyggen`); each branch becomes an `#error`.
+* `CELAAUTH`'s extracted copy is one long line without record separators, so it
+  converts to an empty file. A properly extracted member converts normally.
+
+Assemble with `zosasm -M DIR`. `CELQPRLG` and `CELQEPLG` then generate their
+prologue, epilogue and program prologue area, including the PPA labels that
+`&SYSNDX` supplies in HLASM. One line still needs attention: `CELQPRLG` emits
+`SYSSTATE AMODE64=YES`, which zosasm does not accept; comment that line, or
+write the prologue by hand as `zint/glue/` does. `ALIAS` is not needed:
+zosasm symbols are case sensitive and unbounded, so an entry point is named
+directly (see `zint/GLUE.md`).
+
 ## For AI agents: generate z/OS object code from user input
 
 AI agents can generate z/OS object files (GOFF, or ELF64 s390x for Linux on Z) from zosasm (.za) input. zosasm assembles that input into an object file without a compiler, assembler, or z/OS toolchain. It emits object files only, not program objects, and the binder output remains proprietary.
