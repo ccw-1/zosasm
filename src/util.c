@@ -41,8 +41,11 @@ char *xvasprintf(const char *fmt, va_list ap) {
     va_list ap2;
     int n;
     char *p;
+    /* Measure with a one-byte stack buffer. A NULL buffer with size 0 is valid
+       C99, but fortified libc headers can flag it in the measurement pass. */
+    char dummy[1];
     va_copy(ap2, ap);
-    n = vsnprintf(NULL, 0, fmt, ap2);
+    n = vsnprintf(dummy, sizeof dummy, fmt, ap2);
     va_end(ap2);
     if (n < 0) n = 0;
     p = xmalloc((size_t)n + 1);

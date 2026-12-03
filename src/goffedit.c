@@ -618,6 +618,9 @@ static const char *reverse_module(const Json *jm, Buf *out, char *err, size_t er
     return NULL;
 }
 
+#ifndef GOFFEDIT_NO_MAIN
+/* Batches every module through reverse_module(). The test binary includes this
+   file with GOFFEDIT_NO_MAIN and calls reverse_module() directly. */
 static const char *reverse_file(const Json *root, Buf *out, char *err, size_t errsz) {
     Json *mods = json_get(root, "modules"); size_t i;
     if (!mods || mods->type != JSON_ARR) { snprintf(err, errsz, "no modules array"); return "bad modules"; }
@@ -625,9 +628,8 @@ static const char *reverse_file(const Json *root, Buf *out, char *err, size_t er
     return NULL;
 }
 
-#ifndef GOFFEDIT_NO_MAIN
 int main(int argc, char **argv) {
-    const char *in = NULL, *outname = NULL; int rev = 0, check = 0, compact = 0, i;
+    const char *in = NULL, *outname = NULL; char *outname_alloc = NULL; int rev = 0, check = 0, compact = 0, i;
     size_t n = 0; char *data; Buf out = {0}; const char *e;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-r")) { rev = 1; continue; }
@@ -640,7 +642,6 @@ int main(int argc, char **argv) {
         in = argv[i];
     }
     if (!in) { fprintf(stderr, "goffedit: missing input\n"); return 2; }
-    if (!outname) outname = xasprintf("%s.%s", in, rev ? "goff" : "json");
     data = read_file(in, &n);
     if (!data) { fprintf(stderr, "goffedit: cannot read %s\n", in); return 1; }
     if (rev) {
@@ -668,8 +669,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "goffedit: check ok (%lu bytes)\n", (unsigned long)out.len);
         free(data); free(out.p); return 0;
     }
-    { FILE *fp = fopen(outname, "wb"); if (!fp || fwrite(out.p, 1, out.len, fp) != out.len) { fprintf(stderr, "goffedit: cannot write %s\n", outname); if (fp) fclose(fp); free(data); free(out.p); return 1; } fclose(fp); }
+    if (!outname) outname = outname_alloc = xasprintf("%s.%s", in, rev ? "goff" : "json");
+    { FILE *fp = fopen(outname, "wb"); if (!fp || fwrite(out.p, 1, out.len, fp) != out.len) { fprintf(stderr, "goffedit: cannot write %s\n", outname); if (fp) fclose(fp); free(data); free(out.p); free(outname_alloc); return 1; } fclose(fp); }
     fprintf(stderr, "goffedit: wrote %s\n", outname);
-    free(data); free(out.p); return 0;
+    free(data); free(out.p); free(outname_alloc); return 0;
 }
 #endif

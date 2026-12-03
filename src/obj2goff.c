@@ -15,6 +15,7 @@ static void usage(FILE *f) {
 
 int main(int argc, char **argv) {
     const char *in = NULL, *outname = NULL;
+    char *outname_alloc = NULL;
     int keep_sym = 1, dwarf = 0, i;
     size_t n = 0;
     char *data;
@@ -32,21 +33,21 @@ int main(int argc, char **argv) {
         in = argv[i];
     }
     if (!in) { usage(stderr); return 2; }
-    if (!outname) outname = xasprintf("%s.goff.o", in);
     data = read_file(in, &n);
     if (!data) { fprintf(stderr, "obj2goff: cannot read %s\n", in); return 1; }
     e = obj_parse((const uint8_t *)data, n, &obj);
     if (e) { fprintf(stderr, "obj2goff: %s: %s\n", in, e); free(data); return 1; }
     e = obj_to_goff(&obj, &out, keep_sym, dwarf, err, sizeof err);
     if (e) { fprintf(stderr, "obj2goff: %s: %s\n", in, e); obj_free(&obj); free(data); return 1; }
+    if (!outname) outname = outname_alloc = xasprintf("%s.goff.o", in);
     if (dwarf) {
         Buf mod2 = {0}, elf = {0};
         char *dbgname = xasprintf("%s.dbg", outname);
         e = obj_to_dwarf(&obj, &mod2, &elf, dbgname, in, err, sizeof err);
         if (e) {
             fprintf(stderr, "obj2goff: %s: DWARF: %s\n", in, e);
-            free(dbgname); obj_free(&obj); free(out.p); free(data);
-            free(mod2.p); free(elf.p); return 1;
+            free(dbgname); free(mod2.p); free(elf.p);
+            goto fail;
         }
         buf_write(&out, mod2.p, mod2.len);
         {
@@ -54,8 +55,8 @@ int main(int argc, char **argv) {
             if (!f || fwrite(elf.p, 1, elf.len, f) != elf.len) {
                 fprintf(stderr, "obj2goff: cannot write %s\n", dbgname);
                 if (f) fclose(f);
-                free(dbgname); obj_free(&obj); free(out.p); free(data);
-                free(mod2.p); free(elf.p); return 1;
+                free(dbgname); free(mod2.p); free(elf.p);
+                goto fail;
             }
             fclose(f);
         }
@@ -63,10 +64,11 @@ int main(int argc, char **argv) {
     }
     {
         FILE *f = fopen(outname, "wb");
-        if (!f) { fprintf(stderr, "obj2goff: cannot write %s\n", outname); obj_free(&obj); free(out.p); free(data); return 1; }
+        if (!f) { fprintf(stderr, "obj2goff: cannot write %s\n", outname); goto fail; }
         if (fwrite(out.p, 1, out.len, f) != out.len) {
             fprintf(stderr, "obj2goff: write failed: %s\n", outname);
-            fclose(f); obj_free(&obj); free(out.p); free(data); return 1;
+            fclose(f);
+            goto fail;
         }
         fclose(f);
     }
@@ -74,5 +76,12 @@ int main(int argc, char **argv) {
     obj_free(&obj);
     free(out.p);
     free(data);
+    free(outname_alloc);
     return 0;
+fail:
+    obj_free(&obj);
+    free(out.p);
+    free(data);
+    free(outname_alloc);
+    return 1;
 }
