@@ -101,6 +101,7 @@ uint8_t *dbg_elf(Dbg *g, size_t *len) {
         d16(&sym, 1);
         buf_puts(&str, nm);
         buf_putc(&str, 0);
+        free(nm);
     }
     d32(&sym, (uint32_t)str.len);
     d32(&sym, 0);
@@ -198,7 +199,17 @@ uint8_t *dbg_elf(Dbg *g, size_t *len) {
         d16(&hb, (unsigned)secs.n - 1);
         memcpy(out.p, ident, 16);
         memcpy(out.p + 16, hb.p, hb.len);
+        free(sh.p);
+        free(hb.p);
     }
+    for (k = 1; k < secs.n; k++)
+        if (secs.v[k].type == 9) free(secs.v[k].name); /* the .rel names from xasprintf */
+    free(secs.v);
+    free(str.p);
+    free(sym.p);
+    free(shstr.p);
+    for (i = 0; i < SEC_COUNT; i++) free(rels[i].p);
+    free(rels);
     *len = out.len;
     return (uint8_t *)out.p;
 }

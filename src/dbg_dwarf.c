@@ -239,7 +239,13 @@ static void build_uses(Dbg *g, size_t si, const DSect *d) {
                 for (o = 0; o < ncur; o++)
                     if (o != k && !strcmp(d->uses.v[cur[o]].name, u->name)) dup = 1;
                 duleb(b, AB_VARIABLE);
-                dstr(b, dup ? xasprintf("%s_R%d", u->name, u->reg) : u->name);
+                if (dup) {
+                    char *dn = xasprintf("%s_R%d", u->name, u->reg);
+                    dstr(b, dn);
+                    free(dn);
+                } else {
+                    dstr(b, u->name);
+                }
                 d32(b, u->st->off);
                 d8(&ex, 0x70 + (unsigned)u->reg); /* DW_OP_breg<reg> */
                 dsleb(&ex, u->off);
@@ -288,7 +294,11 @@ static void build_info(Dbg *g, uint32_t **sub_off) {
         if (t->count != 1) continue;
         t->off = (uint32_t)b->len;
         duleb(b, AB_BASE);
-        dstr(b, type_name(t));
+        {
+            char *tn = (char *)type_name(t);
+            dstr(b, tn);
+            if (t->enc != 8) free(tn);
+        }
         d8(b, (unsigned)t->enc);
         d8(b, (unsigned)t->size);
     }
@@ -588,4 +598,5 @@ void dbg_dwarf(Dbg *g) {
     g->have[SEC_RANGES] = g->elf;
     g->have[SEC_FRAME] = g->elf;
     g->have[SEC_LINE] = g->have[SEC_PUBNAMES] = g->nsub > 0;
+    free(sub_off);
 }

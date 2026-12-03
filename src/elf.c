@@ -155,6 +155,7 @@ static void add_sec(Ctx *x, Section *s, Class *c) {
         buf_write(&nm, c->name, strlen(c->name));
     }
     e.name = xstrdup(buf_cstr(&nm));
+    free(nm.p);
     e.size = (uint64_t)c->len;
     if (e.type != SHT_NOBITS_ && c->len > 0) {
         e.data = xmalloc((size_t)c->len);
@@ -330,9 +331,10 @@ uint8_t *module_emit_elf_dbg(Module *m, const DbgElfSec *dbg, size_t ndbg, size_
     SymbolVec externs = {0};
     Buf out = {0}, shstr = {0};
     uint32_t symtab_idx, strtab_idx, shstr_idx, note_idx, rela_first;
-    uint64_t *secoff, shoff, symoff, stroff, shstroff;
+    uint64_t *secoff = NULL, shoff, symoff, stroff, shstroff;
     size_t nsh;
     Buf symbuf = {0};
+    uint8_t *result = NULL;
 
     memset(&x, 0, sizeof x);
     x.m = m;
@@ -343,9 +345,9 @@ uint8_t *module_emit_elf_dbg(Module *m, const DbgElfSec *dbg, size_t ndbg, size_
         if (m->sections.v[si]->kind != K_DSECT) vec_push(&secs, m->sections.v[si]);
     if (secs.n == 0) {
         snprintf(err, errsz, "no control section to emit");
-        return NULL;
+        goto done;
     }
-    if (!module_validate(m, err, errsz)) return NULL;
+    if (!module_validate(m, err, errsz)) goto done;
 
     /* clear a mark left by an earlier use of the class esdids */
     for (si = 0; si < secs.n; si++)
@@ -380,7 +382,7 @@ uint8_t *module_emit_elf_dbg(Module *m, const DbgElfSec *dbg, size_t ndbg, size_
      * before any symbol uses shndx_of() or the (uint16_t)(i + 1) cast below. */
     if (x.secs.n >= 0xFF00) {
         snprintf(err, errsz, "too many ELF sections (%zu); the limit is 65279", x.secs.n);
-        return NULL;
+        goto done;
     }
 
     /* symbols: null, file, section symbols, local labels, then the globals */
@@ -419,7 +421,7 @@ uint8_t *module_emit_elf_dbg(Module *m, const DbgElfSec *dbg, size_t ndbg, size_
         cs = common_symbol(&x, s);
         if (!cs || !s->name[0]) {
             snprintf(err, errsz, "an unnamed COM section has no ELF form");
-            return NULL;
+            goto done;
         }
         cs->esd = add_sym(&x, s->name, STB_GLOBAL_, STT_OBJECT_, SHN_COMMON_,
                           (uint64_t)(s->max_align > 0 ? s->max_align : 8), (uint64_t)total);
@@ -443,7 +445,7 @@ uint8_t *module_emit_elf_dbg(Module *m, const DbgElfSec *dbg, size_t ndbg, size_
     /* ENTRY of the module (END operand) is not an ELF notion; nothing to emit */
 
     for (i = 0; i < x.secs.n; i++)
-        if (x.secs.v[i].cls && !do_relocs(&x, &x.secs.v[i])) return NULL;
+        if (x.secs.v[i].cls && !do_relocs(&x, &x.secs.v[i])) goto done;
     /* DWARF relocations: the in-place value moves to the addend, as for the code */
     for (k = 0; k < ndbg; k++) {
         ElfSec *e = &x.secs.v[dbase + k];
@@ -454,17 +456,17 @@ uint8_t *module_emit_elf_dbg(Module *m, const DbgElfSec *dbg, size_t ndbg, size_
             uint32_t sym;
             if (r->type != R_390_32_ && r->type != R_390_64_) {
                 fail(&x, "an unsupported DWARF relocation type", e->name);
-                return NULL;
+                goto done;
             }
             if (r->off + len > dbg[k].len) {
                 fail(&x, "a DWARF relocation lies outside its section", e->name);
-                return NULL;
+                goto done;
             }
             if (r->cls) {
                 ElfSec *t = sec_of(&x, r->cls);
                 if (!t) {
                     fail(&x, "a DWARF relocation against a class without text", e->name);
-                    return NULL;
+                    goto done;
                 }
                 sym = t->sym;
             } else {
@@ -491,7 +493,7 @@ uint8_t *module_emit_elf_dbg(Module *m, const DbgElfSec *dbg, size_t ndbg, size_
     if (nsh >= 0xFF00 || x.syms.n >= 0xFF00) {
         snprintf(err, errsz, "too many ELF sections or symbols (%zu sections, %zu symbols); the limit is 65279",
                  nsh, x.syms.n);
-        return NULL;
+        goto done;
     }
 
     /* layout */
@@ -651,11 +653,25 @@ uint8_t *module_emit_elf_dbg(Module *m, const DbgElfSec *dbg, size_t ndbg, size_
             put64(&out, 24);
             r++;
         }
+        free(nameoff);
     }
     *len = out.len;
-    {
-        uint8_t *copy = xmalloc(out.len + 1);
-        memcpy(copy, out.p, out.len);
-        return copy;
+    result = xmalloc(out.len + 1);
+    memcpy(result, out.p, out.len);
+done:
+    for (i = 0; i < x.secs.n; i++) {
+        free(x.secs.v[i].name);
+        free(x.secs.v[i].data);
+        free(x.secs.v[i].rela.p);
     }
+    free(x.secs.v);
+    free(x.syms.v);
+    free(x.strtab.b.p);
+    free(secs.v);
+    free(externs.v);
+    free(out.p);
+    free(symbuf.p);
+    free(shstr.p);
+    free(secoff);
+    return result;
 }

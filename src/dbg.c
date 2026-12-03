@@ -98,7 +98,7 @@ static int file_index(Dbg *g, const char *name) {
         if (!strcmp(g->dirs.v[i].path, f.dir)) break;
     if (i == g->dirs.n) {
         DDir d;
-        d.path = f.dir;
+        d.path = xstrdup(f.dir); /* own copy: file_index's files own f.dir */
         d.off = 0;
         vec_push(&g->dirs, d);
     }
@@ -161,7 +161,9 @@ static int label_type(Dbg *g, const Symbol *s) {
 static int is_machine(const char *op) {
     size_t n = 0;
     char *up = za_strupper(op);
-    if (asm_is_directive(up)) return 0;
+    int directive = asm_is_directive(up);
+    free(up);
+    if (directive) return 0;
     isa_lookup(op, &n);
     return n > 0;
 }
@@ -409,6 +411,7 @@ static uint32_t mk_esd(GoffWriter *w, const char **perr, GoffESDType type, uint3
     goff_behavior_unpack(ba, &e.attr);
     if (type == GOFF_ER) e.attr.amode = (uint8_t)amode;
     if (!*perr) *perr = goff_write_esd(w, &e);
+    free(e.name); /* goff_write_esd copied the name into the writer buffer */
     return e.id;
 }
 
@@ -456,6 +459,8 @@ static int build_mod2(Dbg *g, DbgResult *r, char *err, size_t errsz) {
         d32(&ent, elf_hash(eb));
         d64(&ent, (uint64_t)lit.len);
         buf_write(&lit, eb, nl + 1);
+        free(nm);
+        free(eb);
     }
     lit_len = (uint32_t)lit.len;
 
@@ -493,6 +498,7 @@ static int build_mod2(Dbg *g, DbgResult *r, char *err, size_t errsz) {
         ed.attr.bind_algorithm = GOFF_BIND_CAT;
         ed.attr.loading = GOFF_NOLOAD;
         if (!e) e = goff_write_esd(w, &ed);
+        free(ed.name);
         embedded = ed.id;
     }
     if (!e) e = goff_write_text(w, dbgname, 0, GOFF_STYLE_BYTE, (const uint8_t *)name.p, name.len);
@@ -518,14 +524,65 @@ static int build_mod2(Dbg *g, DbgResult *r, char *err, size_t errsz) {
     if (!e) e = goff_write_rld(w, rl, nrl);
     memset(&end, 0, sizeof end);
     if (!e) e = goff_write_end(w, &end, &out, &outlen);
-    if (e) {
+    if (!e) {
+        r->mod2 = xmalloc(outlen + 1);
+        memcpy(r->mod2, out, outlen);
+        r->mod2_len = outlen;
+    } else {
         snprintf(err, errsz, "%s", e);
-        return 0;
     }
-    r->mod2 = xmalloc(outlen + 1);
-    memcpy(r->mod2, out, outlen);
-    r->mod2_len = outlen;
-    return 1;
+    goff_writer_free(w);
+    free(rl);
+    free(name.p);
+    free(ent.p);
+    free(lit.p);
+    free(fr.p);
+    return !e;
+}
+
+/* Release what dbg_build and dbg_build_elf allocated. Label names are borrowed
+ * from the Module in the assembler path, so they are not freed here; obj2goff
+ * owns its labels and releases them before it calls this. Section and class
+ * objects are borrowed too. */
+void dbg_state_free_contents(Dbg *g) {
+    size_t i, k;
+    if (!g) return;
+    for (i = 0; i < g->sects.n; i++) {
+        DSect *d = g->sects.v[i];
+        for (k = 0; k < d->cvars.n; k++) free(d->cvars.v[k].name);
+        free(d->labs.v);
+        free(d->rows.v);
+        free(d->uses.v);
+        free(d->cvars.v);
+        free(d->cfis.v);
+        free(d);
+    }
+    free(g->sects.v);
+    for (i = 0; i < g->structs.n; i++) {
+        free(g->structs.v[i]->mems.v);
+        free(g->structs.v[i]);
+    }
+    free(g->structs.v);
+    free(g->consts.v);
+    for (i = 0; i < g->files.n; i++) {
+        free(g->files.v[i].name);
+        free(g->files.v[i].abs);
+        free(g->files.v[i].dir);
+        free(g->files.v[i].base);
+    }
+    free(g->files.v);
+    strmap_free(&g->filemap);
+    for (i = 0; i < g->dirs.n; i++) free(g->dirs.v[i].path);
+    free(g->dirs.v);
+    free(g->types.v);
+    for (i = 0; i < SEC_COUNT; i++) {
+        free(g->sec[i].d.p);
+        free(g->sec[i].rels.v);
+    }
+    free(g->sig_hex);
+    free(g->comp_dir);
+    free(g->cu_name);
+    memset(g, 0, sizeof *g);
 }
 
 /* ---- the whole ----------------------------------------------------------------- */
@@ -541,10 +598,14 @@ int dbg_build(Module *m, const uint8_t *obj, size_t objlen, const DbgOptions *o,
     collect(g);
     if (g->sects.n == 0) {
         snprintf(err, errsz, "-g: no named control section to describe");
+        dbg_state_free_contents(g);
+        free(g);
         return 0;
     }
     if (strlen(o->dbg_path) > 200) {
         snprintf(err, errsz, "-g: the path of the .dbg file is too long (%zu bytes, at most 200)", strlen(o->dbg_path));
+        dbg_state_free_contents(g);
+        free(g);
         return 0;
     }
     dbg_dwarf(g);
@@ -560,7 +621,12 @@ int dbg_build(Module *m, const uint8_t *obj, size_t objlen, const DbgOptions *o,
     }
     g->sig_hex[32] = 0;
     r->elf = dbg_elf(g, &r->elf_len);
-    return build_mod2(g, r, err, errsz);
+    {
+        int ok = build_mod2(g, r, err, errsz);
+        dbg_state_free_contents(g);
+        free(g);
+        return ok;
+    }
 }
 
 int dbg_build_state(void *dbg, DbgResult *r, char *err, size_t errsz) {
@@ -601,6 +667,8 @@ int dbg_build_elf(Module *m, const DbgOptions *o, DbgElfSec **out, size_t *nout,
     collect(g);
     if (g->sects.n == 0) {
         snprintf(err, errsz, "-g: no named control section to describe");
+        dbg_state_free_contents(g);
+        free(g);
         return 0;
     }
     dbg_dwarf(g);
@@ -612,6 +680,7 @@ int dbg_build_elf(Module *m, const DbgOptions *o, DbgElfSec **out, size_t *nout,
         e = &s[pos[i]];
         e->name = g->sec[i].name;
         e->data = (uint8_t *)g->sec[i].d.p;
+        g->sec[i].d.p = NULL; /* the returned array owns the section bytes now */
         e->len = g->sec[i].d.len;
         e->nrels = g->sec[i].rels.n;
         e->rels = xcalloc((e->nrels + 1) * sizeof *e->rels);
@@ -631,5 +700,7 @@ int dbg_build_elf(Module *m, const DbgOptions *o, DbgElfSec **out, size_t *nout,
     }
     *out = s;
     *nout = n;
+    dbg_state_free_contents(g);
+    free(g);
     return 1;
 }

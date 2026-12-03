@@ -562,6 +562,21 @@ static void add_sym_labels(void *vp, const uint8_t *data, size_t n) {
     }
 }
 
+/* obj_to_dwarf owns the sections, classes and label names it builds for the
+ * Dbg state, so release them before the shared state destructor runs. */
+static void free_dwarf_graph(Dbg *g) {
+    size_t i, k;
+    for (i = 0; i < g->sects.n; i++) {
+        DSect *d = g->sects.v[i];
+        for (k = 0; k < d->labs.n; k++) free(d->labs.v[k].name);
+        free(d->sect->name);
+        free(d->sect);
+        free(d->cls->name);
+        free(d->cls);
+    }
+    dbg_state_free_contents(g);
+}
+
 const char *obj_to_dwarf(const ObjFile *f, Buf *mod2, Buf *elf, const char *dbg_path,
                          const char *input, char *err, size_t errsz) {
     Dbg g;
@@ -672,15 +687,20 @@ const char *obj_to_dwarf(const ObjFile *f, Buf *mod2, Buf *elf, const char *dbg_
     free(maps.v);
     if (g.sects.n == 0) {
         snprintf(err, errsz, "no named section for DWARF");
+        free_dwarf_graph(&g);
         return "no named section";
     }
     memset(&r, 0, sizeof r);
     e = dbg_build_state(&g, &r, err, errsz) ? NULL : "cannot build DWARF";
-    if (e) return e;
+    if (e) {
+        free_dwarf_graph(&g);
+        return e;
+    }
     buf_write(mod2, r.mod2, r.mod2_len);
     buf_write(elf, r.elf, r.elf_len);
     free(r.mod2);
     free(r.elf);
+    free_dwarf_graph(&g);
     return NULL;
 }
 

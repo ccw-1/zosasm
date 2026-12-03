@@ -266,6 +266,15 @@ static int esd_cmp(const void *a, const void *b) {
     return x->id < y->id ? -1 : x->id > y->id;
 }
 
+static void free_logicals(Logical **v, size_t n) {
+    size_t i;
+    for (i = 0; i < n; i++) {
+        free(v[i]->payload.p);
+        free(v[i]);
+    }
+    free(v);
+}
+
 GoffModule *goff_parse(const uint8_t *b, size_t len, const char **err) {
     GoffModule *m = xcalloc(sizeof *m);
     Vec(Logical *) recs = {0};
@@ -274,18 +283,18 @@ GoffModule *goff_parse(const uint8_t *b, size_t len, const char **err) {
     const char *e;
     if (len == 0) {
         *err = "goff: empty object";
-        return NULL;
+        goto bad;
     }
     if (len % GOFF_RECORD_LEN) {
         *err = fail("goff: size %d is not a multiple of %d", (int)len, GOFF_RECORD_LEN);
-        return NULL;
+        goto bad;
     }
     for (off = 0; off < len; off += GOFF_RECORD_LEN) {
         const uint8_t *r = b + off;
         int typ, is_con, more;
         if (r[0] != 0x03) {
             *err = fail("goff: record %d: bad prefix 0x%02X", (int)(off / GOFF_RECORD_LEN), r[0]);
-            return NULL;
+            goto bad;
         }
         typ = r[1] >> 4;
         is_con = (r[1] & CONT_IS) != 0;
@@ -293,7 +302,7 @@ GoffModule *goff_parse(const uint8_t *b, size_t len, const char **err) {
         if (is_con) {
             if (!cur || cur->typ != typ || cur->complete) {
                 *err = fail("goff: record %d: orphan continuation", (int)(off / GOFF_RECORD_LEN), 0);
-                return NULL;
+                goto bad;
             }
             buf_write(&cur->payload, r + 3, GOFF_RECORD_LEN - 3);
         } else {
@@ -312,12 +321,12 @@ GoffModule *goff_parse(const uint8_t *b, size_t len, const char **err) {
     for (i = 0; i < recs.n; i++) {
         if (i == 0 && recs.v[i]->typ != GOFF_T_HDR) {
             *err = "goff: first record is not HDR";
-            return NULL;
+            goto bad;
         }
         e = decode(m, recs.v[i]);
         if (e) {
             *err = e;
-            return NULL;
+            goto bad;
         }
     }
     /* HLASM writes the ESD records of an object out of ESDID order (LD entries
@@ -326,16 +335,21 @@ GoffModule *goff_parse(const uint8_t *b, size_t len, const char **err) {
     for (i = 0; i < m->esds.n; i++) {
         if (m->esds.v[i]->id != i + 1) {
             *err = fail("ESDID %d missing or duplicated", (int)i + 1, 0);
-            return NULL;
+            goto bad;
         }
     }
     decode_idrl(m);
     m->logical = (int)recs.n;
     if (recs.n == 0 || recs.v[recs.n - 1]->typ != GOFF_T_END) {
         *err = "goff: last record is not END";
-        return NULL;
+        goto bad;
     }
+    free_logicals(recs.v, recs.n);
     return m;
+bad:
+    free_logicals(recs.v, recs.n);
+    goff_free(m);
+    return NULL;
 }
 
 GoffFile *goff_parse_all(const uint8_t *b, size_t n, const char **err) {

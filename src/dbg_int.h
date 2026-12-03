@@ -120,6 +120,10 @@ typedef struct {
     int elf;           /* ELF form (-elf -g): standard DWARF, no .debug_srcfiles, one ELF section per class */
 } Dbg;
 
+/* Release the internals of a Dbg without freeing the struct itself. Label
+ * names stay borrowed from the Module in the assembler path. */
+void dbg_state_free_contents(Dbg *g);
+
 /* byte output, big endian */
 static inline void d8(Buf *b, unsigned v) { buf_putc(b, (int)(v & 0xFF)); }
 static inline void d16(Buf *b, unsigned v) {

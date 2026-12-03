@@ -93,6 +93,7 @@ void goff_free(GoffModule *m) {
     free(m->texts.v);
     free(m->relocs.v);
     free(m->lens.v);
+    free(m->idrs.v);
     free(m->end.name);
     free(m);
 }

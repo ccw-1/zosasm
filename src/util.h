@@ -84,6 +84,8 @@ typedef struct {
 void *strmap_get(const StrMap *m, const char *key);
 /* returns the previous value (or NULL) */
 void *strmap_put(StrMap *m, const char *key, void *val);
+/* frees the copied keys and the table; values stay with the caller */
+void strmap_free(StrMap *m);
 
 /* UTF-8: decode one code point. Invalid bytes are returned as the byte
  * value itself (Latin-1 fallback). Returns the number of bytes used. */

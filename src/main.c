@@ -705,11 +705,14 @@ int main(int argc, char **argv) {
         dopt.dbg_path = "";
         if (!dbg_build_elf(mod, &dopt, &dsecs, &nd, err, sizeof err)) {
             fprintf(stderr, "zosasm: %s: %s\n", in, err);
+            free((char *)dopt.producer);
             return 1;
         }
         obj = module_emit_elf_dbg(mod, dsecs, nd, &olen, err, sizeof err);
-        for (i = 0; i < (int)nd; i++) free(dsecs[i].rels);
+        for (i = 0; i < (int)nd; i++) { free(dsecs[i].rels); free(dsecs[i].data); }
         free(dsecs);
+        free((char *)dopt.producer);
+        dopt.producer = NULL;
     } else {
         obj = elf ? module_emit_elf(mod, &olen, err, sizeof err) : module_emit(mod, &olen, err, sizeof err);
     }
@@ -720,13 +723,16 @@ int main(int argc, char **argv) {
     if (gflag && !elf) {
         DbgResult dr;
         char cwd[4096];
+        char *dbgpath_alloc = NULL;
         Buf ob = {0};
         dopt.cwd = getcwd(cwd, sizeof cwd) ? cwd : "";
         dopt.main_file = in;
         dopt.producer = xasprintf("zosasm %s", ZASM_VERSION_STR);
-        dopt.dbg_path = gdbgpath ? gdbgpath : dbg_host_path(&dopt, dbgname);
+        dopt.dbg_path = gdbgpath ? gdbgpath : (dbgpath_alloc = dbg_host_path(&dopt, dbgname));
         if (!dbg_build(mod, obj, olen, &dopt, &dr, err, sizeof err)) {
             fprintf(stderr, "zosasm: %s: %s\n", in, err);
+            free(dbgpath_alloc);
+            free((char *)dopt.producer);
             return 1;
         }
         buf_write(&ob, obj, olen);
@@ -735,14 +741,21 @@ int main(int argc, char **argv) {
         if (!out_write(outname, ob.p, ob.len)) {
             free(ob.p);
             free(dr.elf);
+            free(dbgpath_alloc);
+            free((char *)dopt.producer);
             return 1;
         }
         free(ob.p);
         if (gside && !out_write(dbgname, dr.elf, dr.elf_len)) {
             free(dr.elf);
+            free(dbgpath_alloc);
+            free((char *)dopt.producer);
             return 1;
         }
         free(dr.elf);
+        free(dbgpath_alloc);
+        free((char *)dopt.producer);
+        dopt.producer = NULL;
     } else {
         if (!out_write(outname, obj, olen)) return 1;
     }
