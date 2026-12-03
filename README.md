@@ -100,7 +100,7 @@ HLASM `MACRO`..`MEND` definitions are converted into zosasm macros
   structured output.
 * `-flat`/`-keep-goto` preserves the older `#goto`-based form when needed.
 * Handles macro libraries with `-m` (single member), `-macro-dir` (whole
-  library), `-copy-dir`, `-include-extension`, and `-sysparm STR`.
+  library), `-copy-dir` and `-inc-ext EXT` for `COPY` includes.
 
 ### SYS1.MACLIB conversion
 
@@ -115,6 +115,47 @@ converts and compiles a real library. On a local SYS1.MACLIB copy, it:
 * reported the members that are not assembler macros separately
 
 Guide: `docs/GUIDE.md` section 16; `DESIGN.md` section 16.
+
+### A real library: the Language Environment macros (SCEEMAC)
+
+The 71 members of `CEE.SCEEMAC` (`CELQPRLG`, `CELQEPLG`, `CEEPPA`, `CEEDSA`,
+...) convert with
+
+```sh
+build/hlasm2za -m -extra-args CELQPRLG      # writes CELQPRLG.zmac
+```
+
+one member per call (`-o FILE` names the output), or `-macro-dir` over a
+directory of `*.mac` files. `-extra-args` is needed because some members call
+others with more operands than the prototype declares (`CEEDSA` calls
+`CEEDNUT` that way). From the raw copies, 70 of the 71 members produce a macro
+and none fails. Four warnings are expected:
+
+* `CEEXOPT` branches to three sequence symbols that are never defined
+  (`.thdd11`, `.imfdck1`, `.dyggen`); each branch becomes an `#error`.
+* The raw copy of `CELAAUTH` is EBCDIC with NEL line separators, so the
+  converter sees one continued statement, reports that the member has no macro
+  definition and writes no output. Extract it first (`iconv -f IBM-1047 -t
+  ISO8859-1`, then turn each NEL into a newline) and it converts normally.
+
+The macros call `SYSSTATE`, which is not part of SCEEMAC: it is a member of
+`SYS1.MACLIB` and a macro in its own right. It sets the globals that the LE
+macros test (`&SYSAM64`, `&SYSASCE`, `&SYSALVL`, ...) and implements
+`AMODE64=`, `ASCENV=`, `ARCHLVL=`, `RMODE64=`, `OSREL=` and the `PUSH`, `POP`
+and `TEST` verbs. Convert `SYS1.MACLIB` as well and put both directories on the
+macro path:
+
+```
+zosasm -M cee-zmac -M maclib_zmac program.za
+```
+
+`CELQPRLG` and `CELQEPLG` then generate the prologue, epilogue and program
+prologue area, including the PPA labels that `&SYSNDX` supplies in HLASM.
+`SYSSTATE` prints one informational warning with the state it set. The entry
+point is upper case, because HLASM symbols are and the LE prologue upper cases
+the name it is given, so C declares the upper case name
+(`extern int64_t ZINT_DOT_F32(...)`). A mixed case C name needs a hand-written
+prologue or an exported data item that holds the entry address.
 
 ## Using zosasm
 
@@ -216,43 +257,7 @@ zosasm's macro language (`#macro NAME(a, b = 1) {` ... `#}`, `#if`, `#for`,
 HLASM conditional assembly (guide chapter 19, `MACRO.md`). `hlasm2za` converts
 existing HLASM `MACRO`..`MEND` definitions into these zosasm macros, recovering
 the control flow so the result is structured (`-m`, `-macro-dir`, `-flat`).
-
-### A real library: the Language Environment macros (SCEEMAC)
-
-The 71 assembler macros of `CEE.SCEEMAC` (`CELQPRLG`, `CELQEPLG`, `CEEPPA`,
-`CEEDSA`, ...) convert with
-
-```
-hlasm2za -m -extra-args -o DIR CELQPRLG
-```
-
-one member per call, or `-macro-dir` over a directory of `*.mac` files.
-`-extra-args` is needed because some members call others with more operands
-than the prototype declares (`CEEDSA` calls `CEEDNUT` that way). All 71 convert
-and none fail. Four warnings are expected:
-
-* `CEEXOPT` branches to three sequence symbols that are never defined
-  (`.thdd11`, `.imfdck1`, `.dyggen`); each branch becomes an `#error`.
-* `CELAAUTH`'s extracted copy is one long line without record separators, so it
-  converts to an empty file. A properly extracted member converts normally.
-
-The macros call `SYSSTATE`, which is not part of SCEEMAC: it is a member of
-`SYS1.MACLIB` and a macro in its own right. It sets the globals that the LE
-macros test (`&SYSAM64`, `&SYSASCE`, `&SYSALVL`, ...) and implements
-`AMODE64=`, `ASCENV=`, `ARCHLVL=`, `XPLINK=`, `PUSH`, `POP` and `TEST`. Convert
-`SYS1.MACLIB` as well and put both directories on the macro path:
-
-```
-zosasm -M cee-zmac -M maclib_zmac program.za
-```
-
-`CELQPRLG` and `CELQEPLG` then generate the prologue, epilogue and program
-prologue area, including the PPA labels that `&SYSNDX` supplies in HLASM.
-`SYSSTATE` prints one informational warning with the state it set. The entry
-point is upper case, because HLASM symbols are and the LE prologue upper cases
-the name it is given, so C declares the upper case name
-(`extern int64_t ZINT_DOT_F32(...)`). A mixed case C name needs an alias or an
-exported data item that holds the entry address.
+The SCEEMAC conversion above exercises this on a real library.
 
 ## For AI agents: generate z/OS object code from user input
 

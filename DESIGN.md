@@ -1197,13 +1197,13 @@ checked (`else if`, `#switch`, the dispatch loop, `-keep-goto`).
 `tests/maclib_check.sh` (`ZASM_MACLIB=DIR make test-maclib`, local: the IBM
 library is not in the repository; `ZASM_CONV_FLAGS=-keep-goto` checks the
 other form) does that for a whole library and compiles every result. On
-`SYS1.MACLIB` (2080 members, 2076 with a definition) 2210 macros convert
+`SYS1.MACLIB` (2080 members, 2032 with a definition) 2214 macros convert
 (nested macros and `COPY` members are counted) and every output compiles;
-with the default dispatch fallback **no macro has a `#goto`**, and 1128 of
-the 2076 outputs use a dispatch loop. With `-keep-goto` 948 outputs need no
+with the default dispatch fallback **no macro has a `#goto`**, and 1130 of
+the 2076 outputs use a dispatch loop. With `-keep-goto` 945 outputs need no
 `#goto` (891 before `else if`, fork/join chains and the class 1-3 rule of
-`closed()`) and 72,413 `#goto` remain (73,884 before). Since PLAN.md Phase 4
-(2026-11-21) 2214 macros convert and no member fails: the 8 former failures were
+`closed()`) and 72,759 `#goto` remain (73,884 before). Since PLAN.md Phase 4
+(2026-11-21) no member fails: the 8 former failures were
 4 converter defects (a comment line with a non-blank column 72 continues on the
 next record in HLASM, so `IXGCON` had a `Macro` word in a continued comment;
 `MNOTE` with a blank after the comma or an unquoted message, `CPF` and

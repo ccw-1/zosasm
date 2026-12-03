@@ -2819,27 +2819,30 @@ BUF      DS    CL600
 ### 19.4 A real library: the Language Environment macros
 
 `CEE.SCEEMAC` is a good test for the converter and for the macro language: 71
-assembler macros, heavy conditional assembly, deep nesting, and global
-variables shared between a prologue macro and an epilogue macro.
+members, heavy conditional assembly, deep nesting, and global variables shared
+between a prologue macro and an epilogue macro.
 
-Convert each member with `-m -extra-args` (section 16.4). `-extra-args` is
+Convert each member with `-m -extra-args` (section 16). `-extra-args` is
 needed because members call others with more operands than the prototype
-declares, as `CEEDSA` calls `CEEDNUT`; without it those calls are errors. All
-71 members convert and none fails. Four warnings are expected:
+declares, as `CEEDSA` calls `CEEDNUT`; without it those calls are errors. From
+the raw copies, 70 of the 71 members produce a macro and none fails. Four
+warnings are expected:
 
 * `CEEXOPT` branches to three sequence symbols that it never defines
   (`.thdd11`, `.imfdck1`, `.dyggen`); each branch becomes an `#error`, which is
   what HLASM reports for an undefined sequence symbol.
-* The extracted copy of `CELAAUTH` is one long line without record separators,
-  so the converter sees a single continued statement and writes an empty
-  macro. A properly extracted member converts normally.
+* The raw copy of `CELAAUTH` is EBCDIC with NEL line separators, so the
+  converter sees a single continued statement, reports that the member has no
+  macro definition and writes no output. A properly extracted member converts
+  normally.
 
 The macros call `SYSSTATE`, which is not in SCEEMAC. It is a member of
 `SYS1.MACLIB` and a macro of its own: it sets the global variables that the LE
 macros then test (`&SYSAM64`, `&SYSASCE`, `&SYSALVL`, ...) and implements
-`AMODE64=`, `ASCENV=`, `ARCHLVL=`, `XPLINK=`, `PUSH`, `POP` and `TEST`. Drop
-`SYSSTATE` and the LE macros take the 31-bit branch of an `AMODE64` test.
-Convert `SYS1.MACLIB` as well and put both directories on the macro path:
+`AMODE64=`, `ASCENV=`, `ARCHLVL=`, `RMODE64=`, `OSREL=` and the `PUSH`, `POP`
+and `TEST` verbs. Without the `SYSSTATE` macro, a member that calls it stops
+with an unknown operation (`CELQPRLG` does), so convert `SYS1.MACLIB` as well
+and put both directories on the macro path:
 
 ```
 zosasm -M cee-zmac -M maclib_zmac program.za
