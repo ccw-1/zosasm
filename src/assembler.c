@@ -600,6 +600,17 @@ static int func_late(Asm *a, Stmt *st, const Expr *x, int need, Value *out) {
     return -1;
 }
 
+#if !defined(__GNUC__) || defined(__MVS__)
+/* Wrapping multiply with an overflow flag. GCC and clang have a builtin; xlc on
+ * z/OS does not, so the portable form is used there. */
+static int mul_overflow(int64_t a, int64_t b, int64_t *out) {
+    if (a == 0 || b == 0) { *out = 0; return 0; }
+    if ((a == -1 && b == INT64_MIN) || (b == -1 && a == INT64_MIN)) return 1;
+    *out = (int64_t)((uint64_t)a * (uint64_t)b);
+    return *out / b != a;
+}
+#endif
+
 static int func_value(Asm *a, Stmt *st, const Expr *x, int need, Value *out) {
     Symbol *s = asm_lookup(a, x->l->name);
     int64_t n = 0;
@@ -741,7 +752,11 @@ int asm_eval(Asm *a, Stmt *st, const Expr *e, int need, Value *out) {
         }
         if (e->op == '*') {
             int64_t z;
+#if defined(__GNUC__) && !defined(__MVS__)
             if (__builtin_mul_overflow(l.abs, r.abs, &z)) {
+#else
+            if (mul_overflow(l.abs, r.abs, &z)) {
+#endif
                 asm_expr_err(a, st, e->sp, "ZA1014", "integer overflow in multiplication");
                 return 0;
             }

@@ -59,6 +59,35 @@ tests). `make isa-check` needs nothing extra (the instruction table is
 checked in); `make ebcdic-check` additionally needs `python3` and `iconv`;
 they are run by CI but are not part of `make test`.
 
+### Building on z/OS
+
+zosasm is a cross assembler, but it also builds and runs natively on z/OS with
+xlc. Two compiler flags are needed, because xlc is not a GCC and its headers are
+stricter than the C99 default:
+
+```sh
+make CC="xlc -q64 -qascii" \
+     CFLAGS_ALL="-O2 -qlanglvl=stdc99 -D_XOPEN_SOURCE=600 -D_OPEN_THREADS=1" \
+     build/zosasm build/hlasm2za build/zafmt build/goffedit build/obj2goff
+```
+
+`-qlanglvl=stdc99` is what makes `INT64_MAX` and friends visible, and
+`-D_XOPEN_SOURCE=600` gives `realpath`, `struct timeval` and `gettimeofday`
+(`_XOPEN_SOURCE=700` hides them again on z/OS, so it cannot simply be raised).
+The Makefile's default `-MMD -MP` are GCC dependency flags, which is why the
+build overrides `CFLAGS_ALL` instead of `CFLAGS`.
+
+`zosasm-mcp` is the one program that does not build there: it needs
+`mkdtemp`, which z/OS only declares with `_XOPEN_SOURCE=700`, and that setting
+hides `realpath` and `struct timeval` for the other translation units. Build the
+five programs listed above on z/OS; the MCP server belongs on the machine that
+drives the assembler.
+
+Checked on z/OS 3.1 with xlc, assembling this repository's own sources: the five
+programs build, `build/zosasm` assembles a generated instruction kernel, and the
+object matches the one a Linux host build produces apart from the source file
+name it records.
+
 ## Converting from HLASM (`hlasm2za`)
 
 `hlasm2za` converts existing HLASM source into zosasm source, so you can

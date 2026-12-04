@@ -8,7 +8,12 @@
  * the same directory (or ZOSASM_BIN_DIR) as separate processes, so the server
  * has no assembler state of its own.  This file uses POSIX (popen, mkdtemp),
  * the rest of zosasm is plain C99. */
+/* POSIX.1-2008 for popen and mkdtemp. A build that already sets it on the
+ * command line (z/OS xlc needs -D_XOPEN_SOURCE=600 for other files) must not
+ * trip over a redefinition. */
+#ifndef _XOPEN_SOURCE
 #define _XOPEN_SOURCE 700
+#endif
 #include <dirent.h>
 #include <errno.h>
 #include <stdio.h>
