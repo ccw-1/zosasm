@@ -461,8 +461,8 @@ static void yregs(Conv *c, int line) {
     int k;
     for (k = 0; k < 16; k++) {
         char nm[8], num[8];
-        sprintf(nm, "R%d", k);
-        sprintf(num, "%d", k);
+        sprintf(nm, "R%d", k & 15);
+        sprintf(num, "%d", k & 15);
         push_stmt(c, line, nm, "EQU", num, "");
     }
 }
