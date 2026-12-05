@@ -2489,16 +2489,29 @@ MAIN     CSECT
 An entry point that is not called (the program start, with `r14` = 0) ends the
 backtrace: `DWCFI UNDEF,14` there, as in the `START` program of the gdb check. Rules are
 given at the offset where the directive stands, and they stay until the next
-directive. The directive goes into `.debug_frame` as one FDE per CSECT (ELF form
-only). Bad operands give `ZA3069`; a directive before any section is open is an
-error, as for any other statement. Checked under `qemu-s390x` with
+directive. The directive goes into `.debug_frame` as one FDE per CSECT that has
+a directive. With `-elf` the section is in the object and every CSECT with code
+gets an FDE. With GOFF (`-g`) the section is in the `.dbg` side file, where CDA
+relocates its addresses like the other debug sections; it is written only for an
+AMODE 64 CSECT that has a `DWCFI`. A CSECT without directives, and a 24 or
+31-bit CSECT, gets no FDE, so the debugger keeps its own unwind plan for it (on
+z/OS, LLDB walks the DSA chain), rather than a CFI entry that would give a wrong
+or incomplete backtrace. 24/31-bit CFI is not written because LLDB reads a
+register saved at a CFI offset with the 8-byte register width, while an OS
+linkage save area holds 4-byte registers. IBM's HLASM debug information has no
+CFI at all. Bad operands give `ZA3069`; a
+directive before any section is open is an error, as for any other statement.
+Checked under `qemu-s390x` with
 `gdb-multiarch`: `bt` from a subroutine shows the caller and the start of the
-caller's caller, and the caller's `$pc` and stack pointer are recovered.
+caller's caller, and the caller's `$pc` and stack pointer are recovered. The
+GOFF side file was checked on pok56 with the LLDB port: an AMODE 64 program
+stopped in a called routine shows that routine and its caller, with the caller's
+`r14` read from `CFA+112`.
 
-Not done: CFI with `-g` in the GOFF form (there the link module has no `.debug_frame`),
-and LLDB and dbx on the ELF object. Without CFI gdb cannot unwind past the current
-frame ("frame did not save the PC"), so `bt` shows only the frame where the program
-stops.
+Not done: 24/31-bit GOFF CFI (needs `DW_CFA_val_expression` with
+`DW_OP_deref_size 4`), LLDB and dbx on the ELF object. Without CFI a debugger
+cannot unwind past the current frame ("frame did not save the PC"), so `bt`
+shows only the frame where the program stops.
 
 ---
 

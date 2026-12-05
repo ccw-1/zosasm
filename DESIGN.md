@@ -1308,14 +1308,25 @@ for it and files it in `DSect.cfis`). `build_frame` (`src/dbg_dwarf.c`) writes
 relocation against the DSect index. The rules are `DW_CFA_advance_loc4` deltas
 with `def_cfa_sf`, `offset_extended_sf`, `same_value` and `undefined`. The CFA
 is the caller's stack pointer, so `DWCFI CFA,15,off` after `LAY` is correct for
-gcc-style frames. The GOFF form has no `.debug_frame` and no CFI.
+gcc-style frames. The ELF form puts the section in the object. The GOFF form
+puts the same section in the `.dbg` side file (section 22), where CDA relocates
+it like `.debug_info`; IBM's `/bin/as -g` does not write CFI. The GOFF form
+writes the section only when an AMODE 64 CSECT has a `DWCFI` directive, and
+gives an FDE only to the CSECTs that are AMODE 64 and have one. An FDE replaces
+the debugger's own unwind plan, so a CSECT without rules keeps the z/OS
+DSA-chain plan of LLDB. AMODE 24/31 CSECTs are left out because LLDB reads the
+value at a CFI offset with the full register width (8 bytes), while an OS
+linkage save area holds 4-byte registers; such a rule recovers a wrong caller
+address. A 31-bit rule needs `DW_CFA_val_expression` with `DW_OP_deref_size 4`,
+which is not written yet.
 
 **Not done.** 31-bit `ELFCLASS32` (Linux on Z has been 64-bit only for
 years), a `-elf` listing note, `.note` sections for the entry point,
 `SHT_GROUP` for `COMDAT`-like merging, HFP types in IBM's encoding (`0xdf`:
 LLDB decodes them, other debuggers show the raw value), `.eh_frame` (gdb reads
-`.debug_frame`; `.eh_frame` is needed for the C++ runtime), CFI for the GOFF
-form, LLDB and dbx on the ELF object, and a run on a real machine.
+`.debug_frame`; `.eh_frame` is needed for the C++ runtime), 24/31-bit GOFF CFI
+(needs `DW_CFA_val_expression` with `DW_OP_deref_size 4`), LLDB and dbx on the
+ELF object, and a run on a real machine.
 The debugger check was done with gdb under `qemu-s390x` (GUIDE 17).
 
 ## 18. The MCP server (`src/mcp.c`)
@@ -1465,6 +1476,23 @@ that CDA needs are kept.
   section header table must be 8-byte aligned**: z/OS libelf answers "Unsupported file format"
   (dwarfdump) / the CDA load fails (LLDB) otherwise, while an unaligned table made by simply
   appending it after `.shstrtab` is accepted by GNU readelf.
+* **`.debug_frame`** (beyond IBM, which writes the section only for its own compilers,
+  never for HLASM): the CFI of the `DWCFI` directives, the same CIE and FDEs as
+  the ELF form (`build_frame` in `dbg_dwarf.c`). `dbg_elf.c` writes the section
+  and its `.rel.debug_frame`; CDA relocates each FDE's initial location against
+  `.text_cu1_id<N>` like the other `.dbg` addresses, and the LLDB port asks CDA
+  for `.debug_frame` (`kCDASectDebugFrame` in `CDADwarf.cpp`). The GOFF form
+  writes no section when no CSECT qualifies, and an FDE only for an AMODE 64
+  CSECT that has a directive, because an FDE makes the debugger use the CFI
+  instead of its own DSA-chain plan. AMODE 24/31 is left out: LLDB reads a
+  register saved at a CFI offset with the 8-byte register width, but an OS
+  linkage save area has 4-byte slots, which gives a wrong caller address (a
+  `DW_CFA_val_expression` with `DW_OP_deref_size 4` would fix it). Checked in
+  `tests/test_dbg.c` (`test_cfi_goff`, `test_cfi_partial`) and on pok56 with the
+  LLDB port (2026-12-05): an AMODE 64 program stopped in a called routine shows
+  that routine and its caller (`bt`), with the caller's `r14` recovered from
+  `CFA+112`; a 31-bit test confirmed the wrong-address behaviour and is why the
+  form is limited to AMODE 64.
 * **Link module** (`build_mod2`): SD `" "`, EDs `B_IDRL`, `B_PRV`, `B_TEXT`, `D_@@ADBG_DBG`
   (PR `DBGNAME`: padded length, 16 byte signature, EBCDIC path, NUL), `D_@@ADBG_MAP` (PR `ENTRIES`,
   32 bytes per CSECT: RLD to the ER, RLD to DBGNAME, a hash of `.text_cu1_id<N>` (ELF/PJW hash of

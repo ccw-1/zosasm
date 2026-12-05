@@ -194,6 +194,7 @@ static void test_build(void) {
     CHECK(find_sec(&e, ".debug_pubnames") > 0);
     CHECK(find_sec(&e, ".debug_srcfiles") > 0);
     CHECK(find_sec(&e, ".rel.debug_info") > 0);
+    CHECK(find_sec(&e, ".debug_frame") == -1); /* no DWCFI: no FDE, so LLDB keeps its DSA-chain plan */
     CHECK(find_sec(&e, ".strtab") > 0 && find_sec(&e, ".symtab") > 0);
     CHECK(shf(&e, 1, 4) == 8); /* .text is NOBITS */
     /* DWARF 4 unit, big endian, address size 8 */
@@ -551,6 +552,125 @@ static void test_dependent(void) {
     }
 }
 
+/* the GOFF form keeps the CFI in the .dbg: one FDE per CSECT whose initial location is the section's
+ * offset in B_TEXT (the relocation is against .text_cu1_idN), and the DWCFI rules of the directives */
+static void test_cfi_goff(void) {
+    const char *src = "MAIN     CSECT\n"
+                      "         AMODE 64\n"
+                      "         LR    1,1\n"
+                      "         DWCFI SAVE,14,112\n"
+                      "         LR    2,2\n"
+                      "         DWCFI SAME,2\n"
+                      "         LR    3,3\n"
+                      "         DWCFI CFA,15,160\n"
+                      "         BR    14\n"
+                      "SUB      CSECT\n"
+                      "         AMODE 64\n"
+                      "         LR    1,1\n"
+                      "         DWCFI UNDEF,14\n"
+                      "         BR    14\n"
+                      "         END\n";
+    static const uint8_t save[] = {0x11, 0x0E, 0xF0, 0x00}; /* offset_extended_sf r14, 112 */
+    static const uint8_t same[] = {0x08, 0x02};             /* same_value r2 */
+    static const uint8_t cfa[] = {0x12, 0x0F, 0xA0, 0x01};  /* def_cfa_sf r15, 160 */
+    uint8_t *obj = NULL;
+    size_t olen = 0;
+    Module *m = assemble(src, &obj, &olen);
+    DbgOptions o;
+    DbgResult r;
+    char err[256];
+    Elf e;
+    long s;
+    CHECK(m && obj);
+    if (!m || !obj) return;
+    memset(&o, 0, sizeof o);
+    o.cwd = "/w";
+    o.main_file = "t.asm";
+    o.dbg_path = "/w/t.dbg";
+    o.producer = "test";
+    CHECK(dbg_build(m, obj, olen, &o, &r, err, sizeof err));
+    CHECK(elf_parse(&e, r.elf, r.elf_len));
+    s = find_sec(&e, ".debug_frame");
+    CHECK(s > 0);
+    if (s > 0) {
+        const uint8_t *d = r.elf + shf(&e, (size_t)s, 16);
+        size_t len = shf(&e, (size_t)s, 20), pos;
+        int nfde = 0, first = 1;
+        CHECK(be(d + 4, 4) == 0xFFFFFFFF && d[8] == 1 && d[12] == 14); /* CIE */
+        for (pos = 0; pos + 4 <= len; pos += 4 + (size_t)be(d + pos, 4)) {
+            const uint8_t *f = d + pos;
+            uint64_t loc, range;
+            size_t flen;
+            if (be(f + 4, 4) == 0xFFFFFFFF) continue; /* the CIE */
+            flen = (size_t)be(f, 4);
+            loc = be(f + 8, 8);
+            range = be(f + 16, 8);
+            nfde++;
+            if (first) {
+                CHECK(loc == 0 && range == 8); /* MAIN, 8 bytes */
+                CHECK(contains(f, flen + 4, (const char *)save, sizeof save));
+                CHECK(contains(f, flen + 4, (const char *)same, sizeof same));
+                CHECK(contains(f, flen + 4, (const char *)cfa, sizeof cfa));
+                first = 0;
+            } else {
+                CHECK(loc == 8 && range == 4); /* SUB, after MAIN aligned to 8 */
+            }
+        }
+        CHECK(nfde == 2);
+        CHECK(find_sec(&e, ".rel.debug_frame") > 0);
+        if (find_sec(&e, ".rel.debug_frame") > 0)
+            CHECK(shf(&e, (size_t)find_sec(&e, ".rel.debug_frame"), 20) == 16); /* one initial location per FDE */
+    }
+}
+
+/* a CSECT without DWCFI gets no FDE, so its DSA-chain unwind plan still applies */
+static void test_cfi_partial(void) {
+    const char *src = "AA       CSECT\n"
+                      "         AMODE 64\n"
+                      "         LR    1,1\n"
+                      "         DWCFI UNDEF,14\n"
+                      "         BR    14\n"
+                      "BB       CSECT\n"
+                      "         LR    2,2\n"
+                      "         BR    14\n"
+                      "CC       CSECT\n"
+                      "         LR    3,3\n"
+                      "         DWCFI UNDEF,14\n"
+                      "         BR    14\n"
+                      "         END\n";
+    uint8_t *obj = NULL;
+    size_t olen = 0;
+    Module *m = assemble(src, &obj, &olen);
+    DbgOptions o;
+    DbgResult r;
+    char err[256];
+    Elf e;
+    long s;
+    CHECK(m && obj);
+    if (!m || !obj) return;
+    memset(&o, 0, sizeof o);
+    o.cwd = "/w";
+    o.main_file = "t.asm";
+    o.dbg_path = "/w/t.dbg";
+    o.producer = "test";
+    CHECK(dbg_build(m, obj, olen, &o, &r, err, sizeof err));
+    CHECK(elf_parse(&e, r.elf, r.elf_len));
+    s = find_sec(&e, ".debug_frame");
+    CHECK(s > 0);
+    if (s > 0) {
+        const uint8_t *d = r.elf + shf(&e, (size_t)s, 16);
+        size_t len = shf(&e, (size_t)s, 20), pos;
+        int nfde = 0;
+        for (pos = 0; pos + 4 <= len; pos += 4 + (size_t)be(d + pos, 4)) {
+            if (be(d + pos + 4, 4) == 0xFFFFFFFF) continue; /* the CIE */
+            nfde++;
+            CHECK(be(d + pos + 8, 8) == 0); /* only AA at 0 */
+        }
+        CHECK(nfde == 1);
+        CHECK(shf(&e, (size_t)find_sec(&e, ".rel.debug_frame"), 20) == 8);
+    }
+}
+
 /* the exact .dbg bytes for a fixed set of options */
 static void test_golden_dbg(void) {
     size_t sn, on, en;
@@ -589,6 +709,8 @@ int main(void) {
     test_using();
     test_equ();
     test_dependent();
+    test_cfi_goff();
+    test_cfi_partial();
     test_golden_dbg();
     TEST_MAIN_END();
 }

@@ -423,14 +423,21 @@ static int cmp_cfi(const void *x, const void *y) {
     return a->seq < b->seq ? -1 : a->seq > b->seq;
 }
 
-/* .debug_frame (ELF form only): a CIE and an FDE for every section with bytes. The CFA is the stack
+/* .debug_frame: a CIE and an FDE for every section with bytes. The CFA is the stack
  * pointer the caller had before the call, so the CIE says CFA = r15 (the stack pointer at entry) and the
  * return address is undefined: with no CFI directives a backtrace stops at the frame where the program is.
  * The CFI directives (instr.c) change the rules from their address on: CFA reg,off; SAVE reg,off (register
- * saved at CFA+off); SAME reg; UNDEF reg (the register has no value in the caller: the outermost frame). */
+ * saved at CFA+off); SAME reg; UNDEF reg (the register has no value in the caller: the outermost frame).
+ * The ELF form carries the section in the object; the GOFF form carries it in the .dbg side file, whose
+ * .text_cu1_idN relocations CDA applies like the ones of .debug_info (DESIGN.md 22). In the GOFF form an
+ * FDE is written only for an AMODE 64 CSECT with DWCFI directives: an FDE would make the debugger use the
+ * CFI instead of its own DSA-chain unwind plan (so a CSECT without rules keeps that plan), and the
+ * debugger reads an offset-saved register with its own width (8 bytes), while 24/31-bit OS linkage save
+ * slots are 4 bytes and would give a wrong caller address. */
 static void build_frame(Dbg *g) {
     Buf *b = &g->sec[SEC_FRAME].d;
     size_t i, k, cie_at = b->len;
+    int nfde = 0;
     d32(b, 0); /* length, set below */
     d32(b, 0xFFFFFFFF); /* CIE id */
     d8(b, 1);           /* version */
@@ -449,6 +456,8 @@ static void build_frame(Dbg *g) {
         size_t fde_at;
         int64_t prev = 0;
         if (d->len <= 0) continue;
+        if (!g->elf && (d->cfis.n == 0 || d->sect->amode != GOFF_AMODE_64)) continue;
+        nfde++;
         if (d->cfis.n > 1) qsort(d->cfis.v, d->cfis.n, sizeof *d->cfis.v, cmp_cfi);
         fde_at = b->len;
         d32(b, 0);             /* length, set below */
@@ -478,6 +487,7 @@ static void build_frame(Dbg *g) {
         }
         put32_at(b, fde_at, (uint32_t)(b->len - fde_at - 4));
     }
+    g->have[SEC_FRAME] = g->elf || nfde > 0;
 }
 
 /* the name of a file in the line table: relative to the compilation directory when below it */
@@ -592,11 +602,10 @@ void dbg_dwarf(Dbg *g) {
     build_aranges(g);
     if (g->nsub) build_pubnames(g, sub_off);
     if (g->elf) build_ranges(g);
-    if (g->elf) build_frame(g);
+    build_frame(g);
     g->have[SEC_INFO] = g->have[SEC_ABBREV] = g->have[SEC_ARANGES] = 1;
     g->have[SEC_SRCFILES] = !g->elf;
     g->have[SEC_RANGES] = g->elf;
-    g->have[SEC_FRAME] = g->elf;
     g->have[SEC_LINE] = g->have[SEC_PUBNAMES] = g->nsub > 0;
     free(sub_off);
 }

@@ -6,6 +6,15 @@ Versions follow semantic versioning (`src/version.h`); releases are git tags
 
 ## Unreleased
 
+* `-g` (GOFF) writes the `DWCFI` call frame information into the `.dbg` side
+  file as `.debug_frame` (the ELF form already had it). An FDE is written only
+  for an AMODE 64 CSECT that has a `DWCFI` directive; a CSECT without one keeps
+  the debugger's own DSA-chain unwind plan, and 24/31-bit code is left out
+  because LLDB would read its 4-byte save slots as 8 bytes. CDA relocates the
+  FDE addresses like the other `.dbg` sections, so the LLDB port reads the
+  rules from the side file (checked on z/OS: `bt` from a called AMODE 64 routine
+  shows its caller). IBM's HLASM debug information has no CFI.
+
 * `goffedit` converts GOFF to semantic JSON and back with `-r`. It uses ESD
   keys, auto element lengths, editable text anchors, structured IDRs and writer
   computed record counts. It reads all modules in a file and writes pretty
