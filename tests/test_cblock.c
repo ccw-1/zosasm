@@ -892,6 +892,7 @@ static void test_decimal_builtins(void) {
            "c = __vec_srl(a, n);\n"
            "c = __vec_sral(a, n);\n"
            "c = __vec_slb(a, n);\n"
+           "c = __vec_srlb(a, n);\n"
            "c = __vec_srab(a, n);\n"
            "#pragma cend\n"
            " END\n",

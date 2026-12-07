@@ -2289,7 +2289,7 @@ static CBExpr *parse_primary(Parser *p) {
         }
         if (!strcmp(name, "__vec_sll") || !strcmp(name, "__vec_srl") ||
             !strcmp(name, "__vec_sral") || !strcmp(name, "__vec_slb") ||
-            !strcmp(name, "__vec_srab")) {
+            !strcmp(name, "__vec_srlb") || !strcmp(name, "__vec_srab")) {
             CBExpr *e;
             CBExpr *args[2] = {0, 0};
             e = mk_expr(E_CALL, type_of(128, 1), line, col);
@@ -7393,7 +7393,7 @@ static int eval(Cg *cg, CBExpr *e, int *slotp) {
         }
         if (!strcmp(e->name, "__vec_sll") || !strcmp(e->name, "__vec_srl") ||
             !strcmp(e->name, "__vec_sral") || !strcmp(e->name, "__vec_slb") ||
-            !strcmp(e->name, "__vec_srab")) {
+            !strcmp(e->name, "__vec_srlb") || !strcmp(e->name, "__vec_srab")) {
             int vr, va, vb;
             const char *op;
             if (!eval(cg, e->a, &sa) || !eval(cg, e->b, &sp)) return 0;
@@ -7411,6 +7411,7 @@ static int eval(Cg *cg, CBExpr *e, int *slotp) {
             else if (!strcmp(e->name, "__vec_srl")) op = "VSRL";
             else if (!strcmp(e->name, "__vec_sral")) op = "VSRA";
             else if (!strcmp(e->name, "__vec_slb")) op = "VSLB";
+            else if (!strcmp(e->name, "__vec_srlb")) op = "VSRLB";
             else op = "VSRAB";
             asm_line(b, e->line, "%s %%v%d,%%v%d,%%v%d", op, vr, va, vb);
             res = alloc_slots(cg, 2);

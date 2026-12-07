@@ -517,6 +517,7 @@ v = __vec_sll(a, n);                /* VSL */
 v = __vec_srl(a, n);                /* VSRL */
 v = __vec_sral(a, n);               /* VSRA */
 v = __vec_slb(a, n);                /* VSLB */
+v = __vec_srlb(a, n);               /* VSRLB */
 v = __vec_srab(a, n);               /* VSRAB */
 v = __vec_rl(a, n);                 /* VERLLV */
 v = __vec_rli(a, 3);                /* VERLL */
@@ -559,6 +560,19 @@ flag = __vec_test_mask(v, mask);   /* VTM, condition code as int */
 v = __vec_gfmsum(a, b);             /* VGFMG for 64-bit inputs */
 v = __vec_msum_u128(a, b, acc, 1); /* VMSL, 64-bit inputs to 128 bits */
 ```
+
+The five shift forms take the count from a vector operand, never from a
+scalar; a scalar second argument is a compile error (`ZA5003`). The bit
+shifts (`VSL`, `VSRL`, `VSRA`) read bits 5-7 of every byte, so
+`__vec_splats_u4(4)` is a 4-bit shift. The byte shifts (`VSLB`, `VSRLB`,
+`VSRAB`) read bits 1-4 of byte element 7 of the count vector (POP 22-31
+and 22-32), that is `(byte & 0x78) >> 3`, so a count of 4 is `0x20` in
+that byte and a count of 0 leaves the operand unchanged.
+`__vec_splats_u4(0x20)` builds it, because a 32-bit splat of `0x20` puts
+`0x20` in byte 3 of every element, which is byte 7 of the vector.
+`tests/test_cblock_runtime.sh` runs all three byte shifts plus a wrong
+nibble control and this splat recipe, so the field rule is checked by a
+result and not only by the manual.
 
 The element types are `char`, `short`, `int`, `long long`, `float` and
 `double`, with `signed`, `unsigned`, `bool` and the `s1/u1/s2/u2/s4/u4/s8/u8/f4/f8`

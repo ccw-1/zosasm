@@ -14,9 +14,10 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 fail=0
 case_n=0
 
-# run_case NAME SETUP CIN COUT BODY EXPECTED
+# run_case NAME SETUP CIN COUT BODY EXPECTED [SCRATCH]
 run_case() {
     name=$1; setup=$2; cin=$3; cout=$4; body=$5; want=$6
+    scratch=${7:-'#pragma cscratch %r0, %r1, %r5, %r6, %f0, %f2, %f4, %f6'}
     case_n=$((case_n + 1))
     cat > "$tmp/$name.za" <<EOS
 _START CSECT
@@ -26,7 +27,7 @@ $setup
 #pragma cblock $name
 $cin
 $cout
-#pragma cscratch %r0, %r1, %r5, %r6, %f0, %f2, %f4, %f6
+$scratch
 #pragma ctemp %r12, 512, down
 #pragma cbegin
 $body
@@ -417,6 +418,50 @@ run_case memchrno '         LGR   %r3,%r15
          MVI   3(%r3),68' \
     '#pragma cin uint8_t *s=%r3' '#pragma cout int32_t c=%r4' \
     'uint8_t *q = __memchr(s, 90, 4); c = (q == 0);' 1
+
+# The byte shifts read the count from bits 1-4 of byte element 7 of the third
+# operand (POP 22-31/22-32), that is (byte & 0x78) >> 3, so 0x20 in byte 7 is a
+# shift of 4 bytes. The first version of the probe fed VREPIB 4, which puts the
+# count in the low nibble and so asked for a shift of 0.
+VSHIFT_SETUP="         LARL  %r3,VDATA
+         BRCL  15,VSTART
+         CNOP  0,16
+VDATA    DC    XL16'80123456789ABCDEF0123456789ABCDE'
+         DC    XL16'00000000000000200000000000000000'
+         DS    0H
+VSTART   DS    0H
+         VL    %v0,0(%r3)
+         VL    %v2,16(%r3)"
+VSHIFT_WRONG="         LARL  %r3,VDATA
+         BRCL  15,VSTART
+         CNOP  0,16
+VDATA    DC    XL16'80123456789ABCDEF0123456789ABCDE'
+         DC    XL16'00000000000000040000000000000000'
+         DS    0H
+VSTART   DS    0H
+         VL    %v0,0(%r3)
+         VL    %v2,16(%r3)"
+VSHIFT_CIN='#pragma cin __vector unsigned char a=%v0
+#pragma cin __vector unsigned char n=%v2'
+VSHIFT_ONLY_A='#pragma cin __vector unsigned char a=%v0'
+VSHIFT_COUT='#pragma cout __vector unsigned char c=%v4
+#pragma cout int32_t s=%r4'
+VSHIFT_SCRATCH='#pragma cscratch %r0, %r1, %r5, %r6, %v6, %v8, %v10'
+run_case vsrab "$VSHIFT_SETUP" "$VSHIFT_CIN" "$VSHIFT_COUT" \
+    'c = __vec_srab(a, n);
+s = __vec_extract_s4(c, 0);' 255 "$VSHIFT_SCRATCH"
+run_case vsrlb "$VSHIFT_SETUP" "$VSHIFT_CIN" "$VSHIFT_COUT" \
+    'c = __vec_srlb(a, n);
+s = __vec_extract_s4(c, 1);' 86 "$VSHIFT_SCRATCH"
+run_case vslb "$VSHIFT_SETUP" "$VSHIFT_CIN" "$VSHIFT_COUT" \
+    'c = __vec_slb(a, n);
+s = __vec_extract_s4(c, 0);' 222 "$VSHIFT_SCRATCH"
+run_case vsrab_wrong_nibble "$VSHIFT_WRONG" "$VSHIFT_CIN" "$VSHIFT_COUT" \
+    'c = __vec_srab(a, n);
+s = __vec_extract_s4(c, 1);' 222 "$VSHIFT_SCRATCH"
+run_case vsrab_splats "$VSHIFT_SETUP" "$VSHIFT_ONLY_A" "$VSHIFT_COUT" \
+    'c = __vec_srab(a, __vec_splats_u4(0x20));
+s = __vec_extract_s4(c, 0);' 255 "$VSHIFT_SCRATCH"
 
 # the runnable Linux example in docs/examples
 case_n=$((case_n + 1))

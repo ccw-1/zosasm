@@ -6,6 +6,11 @@ Versions follow semantic versioning (`src/version.h`); releases are git tags
 
 ## Unreleased
 
+* CBLOCK gains `__vec_srlb` (VSRLB), the logical partner of `__vec_srab`. The
+  runtime test now asserts all three byte shifts (`__vec_slb`, `__vec_srlb`,
+  `__vec_srab`) and their count rule: bits 1-4 of byte element 7 of the count
+  vector, so `0x20` there is a shift of 4 bytes and `0x04` is a shift of 0.
+
 * `-g` (GOFF) writes the `DWCFI` call frame information into the `.dbg` side
   file as `.debug_frame` (the ELF form already had it). An FDE is written only
   for an AMODE 64 CSECT that has a `DWCFI` directive; a CSECT without one keeps
