@@ -6,6 +6,33 @@ Versions follow semantic versioning (`src/version.h`); releases are git tags
 
 ## Unreleased
 
+* CBLOCK writes the immediate operands of `LLILF`, `IIHF` and `IILF` as
+  `X'...'` hexadecimal. The decimal form ran into the assembler's own
+  2^31-1 term limit whenever bit 31 of a 32-bit half was set, which broke
+  about half of all `double` literals (`0.1`, `3.14159`), `uint32_t` values
+  from 2^31, and many 64-bit constants. `int64_t x = 0x123456789ABCDEF0;`
+  assembles again.
+
+* A `CATTR PART` part reference carries the class RMODE (24 for the default,
+  31 for `RMODE(31)` and `RMODE(ANY)`, 64 for `RMODE(64)`) and the AMODE it
+  implies, as HLASM does. Objects now match HLASM for the oracle probes
+  `cat1` and `st4`; `RMODE(NONE)` still leaves both unset.
+
+* Constant `case` labels fold integer casts, so `case (1+2L)` and
+  `case ((int64_t)3)` assemble, and division or remainder by -1 folds
+  instead of trapping. Pointer and floating operands stay non-constant.
+
+* `module_emit` no longer frees the RLD array twice when the END record
+  cannot be written, and the relocation error path releases the writer and
+  the section vectors.
+
+* `tools/oracle_cmp.py` reports the statements missing from one listing
+  instead of raising `TypeError`, so `ibm_compare.sh` shows the difference.
+
+* The User's Guide documents the 32-bit decimal self-defining term range and
+  the part reference RMODE; the CBLOCK chapter states the current runtime
+  case count.
+
 * CBLOCK gains `__vec_srlb` (VSRLB), the logical partner of `__vec_srab`. The
   runtime test now asserts all three byte shifts (`__vec_slb`, `__vec_srlb`,
   `__vec_srab`) and their count rule: bits 1-4 of byte element 7 of the count
