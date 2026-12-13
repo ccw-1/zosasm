@@ -608,10 +608,12 @@ Points worth knowing:
 * `FS8'35.92'` means 35.92 * 2^8 = 9195.52 rounded to 9196; `EE3'3.414'` is
   3.414 * 10^3 as a hexadecimal float. Both are in section 10.
 * `ORG BUF+4` moves the location counter *back*; `ORG` without operand moves
-  it to the highest address used so far. `ORG expression,boundary,offset`
-  rounds the expression up to a power-of-2 boundary (2 to 4096) and then adds
-  the offset (`ZA3055` for a bad boundary). Overwriting earlier bytes degrades
-  the symbolic information of that section (section 12) but is allowed.
+  it to the highest address used so far (HLASM also accepts `ORG ,` for this;
+  zosasm accepts the comma as an empty operand and does not continue the
+  line). `ORG expression,boundary,offset` rounds the expression up to a
+  power-of-2 boundary (2 to 4096) and then adds the offset (`ZA3055` for a
+  bad boundary). Overwriting earlier bytes degrades the symbolic information
+  of that section (section 12) but is allowed.
 * `EQU` takes 1 to 5 operands: value, length attribute (0 to 65535,
   otherwise `ZA1034`), type attribute (a number 0 to 255 or a character),
   program type and assembler type. zosasm accepts the last two and ignores

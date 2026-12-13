@@ -880,9 +880,9 @@ static char *ws_resolve(const char *p, const char *what, const char **msg) {
     }
     if (real && !inside_workspace(real)) {
         snprintf(g_ws_err, sizeof g_ws_err,
-                 "%s \"%s\" is outside the workspace %s (relative names are relative to the "
+                 "%s \"%s\" is outside the workspace (relative names are relative to the "
                  "workspace; the operator can lift the limit with ZOSASM_UNRESTRICTED)",
-                 what, p, g_workspace);
+                 what, p);
         *msg = g_ws_err;
         free(real);
         real = NULL;
