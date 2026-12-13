@@ -19,6 +19,7 @@ typedef struct {
     uint8_t flags;        /* AMODE/RMODE/RSECT for SD/PC/CM, alignment for PR */
     int name_len;
     char *name;           /* EBCDIC bytes, not NUL terminated */
+    int truncated;        /* XSD name was longer than the record allows */
     uint32_t addr;
     uint32_t len;         /* length, LDID, or 0 when the field is spaces */
     int has_len;

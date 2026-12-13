@@ -113,6 +113,27 @@ Versions follow semantic versioning (`src/version.h`); releases are git tags
   loads, `STH` stores, integer promotion, typed pointer arithmetic, and
   `__lrvh`/`__strvh`.
 
+* `ORG ,` is accepted as HLASM's "next available location" spelling. A lone
+  `,` operand is an empty operand and no longer treated as a line
+  continuation, so `ORG ,` does not swallow the statement on the next line
+  and no longer triggers the `ZA4070` trailing-comma warning.
+
+* `obj2goff` warns on stderr when an XSD name is truncated to the 40 bytes
+  the record holds, and again when two names collide after truncation, so a
+  best-effort conversion cannot silently produce duplicate GOFF ESD names.
+  The warning decodes the EBCDIC name.
+
+* The MCP server's outside-the-workspace error quotes the caller's path
+  without the absolute workspace root.
+
+* Documentation: the README states the CBLOCK vector coverage (273 of 323
+  builtins) and points to `docs/CBLOCK.md` for the deferred groups; the guide
+  and DESIGN describe `ORG ,`, the implicit `SCOPE(SECTION)` of a blank
+  section name and its explicit `XATTR SCOPE` extension, and the macro
+  retention bound as O(distinct macro definitions); `PLAN.md` marks GOFF CFI
+  as shipped in `8007fad` (AMODE 64 only). `zafmt` idempotence now covers a
+  CBLOCK string literal table with `__align`.
+
 ## 0.7.3 - 2026-11-25
 
 * CBLOCK folds comparisons of `__memcmp`/`__strcmp` that are fixed by their

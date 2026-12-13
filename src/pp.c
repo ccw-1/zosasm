@@ -1251,7 +1251,11 @@ static void check_comma(Pp *pp, const char *part, int line) {
         while (is_blank((unsigned char)part[p])) p++;
         if (!part[p]) return;
     }
-    if (scan_operand_end(part, p, &end) && end > p && part[end - 1] == ',') pp->comma = 1;
+    /* a lone "," operand (HLASM spelling of "next available location") is not a
+     * continuation: ORG , must not swallow the next line, and must not warn. */
+    if (scan_operand_end(part, p, &end) && end > p && part[end - 1] == ',' &&
+        !(end - p == 1 && part[p] == ','))
+        pp->comma = 1;
 }
 
 /* ---- macro calls ----------------------------------------------------------- */

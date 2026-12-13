@@ -1,4 +1,5 @@
 /* obj.c - OBJ/XOBJ reader and OBJ -> GOFF converter. */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -102,7 +103,7 @@ static const char *parse_esd(ObjModule *m, const uint8_t *r) {
  * (non-segmented) form; long names are truncated to the bytes in the record. */
 static const char *parse_xsd(ObjModule *m, const uint8_t *r) {
     ObjEsd e;
-    size_t nl = g16(r + 18), avail = 40;
+    size_t orig = g16(r + 18), avail = 40, nl = orig;
     int n;
     if (nl > avail) nl = avail;
     memset(&e, 0, sizeof e);
@@ -113,6 +114,7 @@ static const char *parse_xsd(ObjModule *m, const uint8_t *r) {
     e.name = obj_name(r + 32, nl, &n);
     e.name_len = n;
     e.from_xsd = 1;
+    e.truncated = orig > avail;
     vec_push(&m->esds, e);
     return NULL;
 }
@@ -324,6 +326,41 @@ static const char *convert_module(const ObjModule *m, Buf *out, int keep_sym, ch
     GoffReloc *rl = xcalloc((m->rlds.n + 1) * sizeof *rl);
     size_t nrl = 0;
     int common = 0;
+
+    /* warn about XSD names truncated to the record size (40 bytes): a
+     * truncated name can collide with another name, producing a duplicate
+     * ESD that the binder will reject without naming the original XOBJ
+     * member. The conversion is best-effort; the warning is the only clue.
+     * ESD names are EBCDIC, so decode them before printing. */
+    for (i = 0; i < m->esds.n; i++) {
+        const ObjEsd *x = &m->esds.v[i];
+        if (x->truncated) {
+            char *nm = ebcdic_decode((const unsigned char *)x->name, (size_t)x->name_len);
+            fprintf(stderr, "obj2goff: warning: XSD name \"%s\" truncated to 40 bytes "
+                            "(GOFF ESD limit is 32767; XOBJ record limit is 40)\n",
+                    nm);
+            free(nm);
+        }
+    }
+    for (i = 0; i < m->esds.n; i++) {
+        const ObjEsd *xi = &m->esds.v[i];
+        uint8_t ti = xi->type & 0x0f;
+        size_t j;
+        if (!(ti == 0 || ti == 4 || ti == 5 || ti == 0x0d || ti == 0x0e || ti == 0x0f)) continue;
+        for (j = 0; j < i; j++) {
+            const ObjEsd *xj = &m->esds.v[j];
+            uint8_t tj = xj->type & 0x0f;
+            if (!(tj == 0 || tj == 4 || tj == 5 || tj == 0x0d || tj == 0x0e || tj == 0x0f)) continue;
+            if (!strcmp(xi->name, xj->name)) {
+                char *nm = ebcdic_decode((const unsigned char *)xi->name, (size_t)xi->name_len);
+                fprintf(stderr, "obj2goff: warning: duplicate ESD name \"%s\" after "
+                                "truncation (two XOBJ members collide)\n",
+                        nm);
+                free(nm);
+                break;
+            }
+        }
+    }
 
     /* sections and their B_TEXT elements */
     for (i = 0; i < m->esds.n; i++) {

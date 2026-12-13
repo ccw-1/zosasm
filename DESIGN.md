@@ -85,7 +85,9 @@ Statement layout, one per line:
   diagnostic engine warns when a remark looks like a forgotten operand.)
 * **Continuation**: if the operand field ends with `,` the next line
   continues it; its leading blanks are skipped. A remark may follow the
-  comma. There is no length limit, so continuation is rarely needed.
+  comma. A lone `,` as the whole operand field is an empty operand and does
+  not continue (`ORG ,` is HLASM's spelling of "next available location" and
+  is accepted). There is no length limit, so continuation is rarely needed.
 * **Quoted symbols.** A symbol is plain (`A-Z a-z 0-9 @ # $ _`, not starting
   with a digit) or written between double quotes: `"a.b"`, `"ext sym"`,
   `"C++::f"`. Inside the quotes any character may be used, `\"` is a quote,
@@ -209,6 +211,16 @@ bytes + relocations. External symbols are ESD items of the module.
 An `END` entry point that belongs to a DSECT (a label of it, or the DSECT
 name) is an error (`ZA3012`): a DSECT has no text and no ESD, so the END
 record could not name it (HLASM rejects it too).
+
+A blank or whitespace-only section name (`" " CSECT`) cannot be referenced
+by name, so `emit.c` scopes it to `GOFF_SCOPE_SECTION` on both the SD and the
+LD even when the source left the scope unspecified (`bfc9f33`). That keeps
+two blank-named sections from different objects apart at bind time, as XL C
+does for `dir1/a.c` and `dir2/a.c`. An explicit
+`XATTR SCOPE(MODULE|LIBRARY|EXPORT)` on such a name is accepted as a zosasm
+extension and overrides the implicit scope; the binder accepts the object,
+but the section still cannot be imported by name (HLASM rejects the
+statement).
 
 Before anything is written, `module_validate` (in `emit.c`, also called by
 the ELF writer) checks what GOFF can hold: every class length and the entry
@@ -460,7 +472,10 @@ error[ZA2001]: unknown instruction "LGRR"
   (the one-shot programs keep process-lifetime allocations; `asm_free()` and
   `rep_free()` release a Module and a Reporter, and `make test-free-asan`
   runs the destructor test under ASan/UBSan. A few per-pass parser and
-  operand buffers are still process-lifetime, so a long-lived library caller
+  operand buffers are still process-lifetime, and the macro system retains
+  interned names and structures for distinct macro definitions
+  (O(distinct definitions), not O(expansions); SYS1.MACLIB-heavy assemblies
+  retain ~80 KiB, ~400 KiB for 2k+ macros), so a long-lived library caller
   should use one process per assembly or the CLI/MCP subprocess model),
 * `tests/test_isa_pop.c` assembles about 50 instruction forms of every
   format class and compares the bytes with encodings written out by hand
@@ -1433,11 +1448,15 @@ keeps it out of the library objects like `main.c`.
   Text that starts at or beyond the remark column in the source is taken as a remark (so
   `LTORG   text` keeps its shape); the layout writes it in the remark column again, which makes
   the result stable.
-* **Idempotence** is a test (`tests/test_fmt.c`, `fmt_idem`). Checked while writing it (not part
-  of `make test`, needs the local macro library): `zafmt` over the 2076 converted SYS1.MACLIB
-  members is a fixed point, and the macros expand to the same text (blank lines and trailing
-  blanks apart) with the arguments none, `A,B,C` and `X=1,Y=2`; the 18 sources under `docs/` and
-  `testdata/` assemble to the same objects (`__FILE__` aside).
+* **Idempotence** is a test (`tests/test_fmt.c`, `fmt_idem`, plus `test_cblock_idem`).
+  Checked while writing it (not part of `make test`, needs the local macro library):
+  `zafmt` over the 2076 converted SYS1.MACLIB members is a fixed point, and the
+  macros expand to the same text (blank lines and trailing blanks apart) with the
+  arguments none, `A,B,C` and `X=1,Y=2`; the 18 sources under `docs/` and
+  `testdata/` assemble to the same objects (`__FILE__` aside). CBLOCK string
+  literal tables (`char *p = "..."` with `__align(N)` and adjacent
+  concatenation) are pinned by `test_cblock_idem`, so a future formatter
+  change cannot alter `__align` line breaks without a failing test.
 
 
 ## 22. Debug information of `-g` (`src/dbg*.c`, `src/md5.c`)
@@ -1487,12 +1506,13 @@ that CDA needs are kept.
   instead of its own DSA-chain plan. AMODE 24/31 is left out: LLDB reads a
   register saved at a CFI offset with the 8-byte register width, but an OS
   linkage save area has 4-byte slots, which gives a wrong caller address (a
-  `DW_CFA_val_expression` with `DW_OP_deref_size 4` would fix it). Checked in
-  `tests/test_dbg.c` (`test_cfi_goff`, `test_cfi_partial`) and on pok56 with the
-  LLDB port (2026-12-05): an AMODE 64 program stopped in a called routine shows
-  that routine and its caller (`bt`), with the caller's `r14` recovered from
-  `CFA+112`; a 31-bit test confirmed the wrong-address behaviour and is why the
-  form is limited to AMODE 64.
+  `DW_CFA_val_expression` with `DW_OP_deref_size 4` would fix it). Shipped in
+  `8007fad` (AMODE 64 only); 24/31-bit GOFF CFI, dbx check, and ELF CFI remain
+  open. Checked in `tests/test_dbg.c` (`test_cfi_goff`, `test_cfi_partial`) and
+  on pok56 with the LLDB port (2026-12-05): an AMODE 64 program stopped in a
+  called routine shows that routine and its caller (`bt`), with the caller's
+  `r14` recovered from `CFA+112`; a 31-bit test confirmed the wrong-address
+  behaviour and is why the form is limited to AMODE 64.
 * **Link module** (`build_mod2`): SD `" "`, EDs `B_IDRL`, `B_PRV`, `B_TEXT`, `D_@@ADBG_DBG`
   (PR `DBGNAME`: padded length, 16 byte signature, EBCDIC path, NUL), `D_@@ADBG_MAP` (PR `ENTRIES`,
   32 bytes per CSECT: RLD to the ER, RLD to DBGNAME, a hash of `.text_cu1_id<N>` (ELF/PJW hash of

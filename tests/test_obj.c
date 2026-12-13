@@ -167,9 +167,51 @@ static void test_sym_preserved(void) {
     free(b);
 }
 
+static void test_xsd_truncated(void) {
+    /* An XSD name longer than the 40 bytes the record holds is truncated.
+     * Two such names that collide must not stop the conversion (the warning
+     * is the only diagnostic), and both ESDs keep the truncated spelling. */
+    uint8_t *b = xcalloc(80 * 3), *r;
+    ObjFile f;
+    Buf out = {0};
+    char err[256];
+    const char *e;
+    int k;
+    r = b;
+    for (k = 0; k < 2; k++, r += 80) {
+        rec(r, "\xE7\xE2\xC4"); /* XSD */
+        put16(r + 10, 0x18);
+        put16(r + 14, (unsigned)(k + 1));
+        put16(r + 18, 50); /* original name length */
+        r[24] = 0;         /* SD */
+        r[28] = 0;
+        put24(r + 29, 4);
+        memset(r + 32, 0xC1, 40); /* 40 'A' bytes; the rest was cut off */
+    }
+    r = b + 160;
+    rec(r, "\xC5\xD5\xC4"); /* END */
+    e = obj_parse(b, 240, &f);
+    CHECK_MSG(!e, "truncated XSD parse: %s", e ? e : "");
+    if (!e) {
+        CHECK(f.modules.n == 1 && f.modules.v[0]->esds.n == 2);
+        if (f.modules.v[0]->esds.n == 2) {
+            CHECK(f.modules.v[0]->esds.v[0].truncated);
+            CHECK(f.modules.v[0]->esds.v[1].truncated);
+            CHECK(f.modules.v[0]->esds.v[0].name_len == 40);
+            CHECK(f.modules.v[0]->esds.v[1].name_len == 40);
+        }
+        e = obj_to_goff(&f, &out, 0, 0, err, sizeof err);
+        CHECK_MSG(!e, "truncated XSD convert: %s", e ? e : "");
+        obj_free(&f);
+    }
+    free(out.p);
+    free(b);
+}
+
 int main(void) {
     test_parse_convert();
     test_xsd();
+    test_xsd_truncated();
     test_sym_preserved();
     TEST_MAIN_END();
 }

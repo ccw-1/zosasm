@@ -17,7 +17,7 @@ Three workflows are supported:
 ## Quick start: convert HLASM to a GOFF object
 
 ```sh
-make                              # build all tools
+make                              # build all tools and the guide PDF
 
 build/hlasm2za old.asm            # HLASM source -> old.za (zosasm source)
 build/zosasm -o old.o old.za      # assemble old.za -> GOFF object
@@ -260,7 +260,9 @@ byte and typed scalar pointers, `*p`, `p[i]`, `&local`, opaque DSECT pointers,
 string literal tables with optional `__align(N)`, `__sizeof`, `__offsetof`,
 `__memcpy`, `__memmove`, `__memset`, `__strlen`, `__memchr`, `__memcmp`,
 `__strcmp` and `__strcpy`, plus initial `__popcnt`, `__lrv`/`__strv` and
-`__stck` builtins. With `-g`, CBLOCK locals appear in DWARF.
+`__stck` builtins. With `-g`, CBLOCK locals appear in DWARF. Vector support
+is 273 of 323 builtins; the remainder (string, gather/scatter, encryption)
+are deferred, see `docs/CBLOCK.md` for the precise list.
 
 A memory copy is a statement intrinsic:
 
@@ -351,8 +353,9 @@ the object and writes no `.dbg` file.
 
 * `docs/GUIDE.md` - the **User's Guide**: the language, the tool and worked
   examples (`docs/examples/`, all assembled by `make test`).
-  `docs/zosasm-users-guide.pdf` is the same text as a PDF (`make pdf`; needs
-  pandoc and XeLaTeX; the PDF carries the version of `src/version.h`).
+  `docs/zosasm-users-guide.pdf` is the same text as a PDF. `make` rebuilds it
+  when `docs/GUIDE.md` changes; `make pdf` rebuilds it alone. It needs pandoc
+  and XeLaTeX, and the PDF carries the version of `src/version.h`.
 * `CHANGELOG.md` - what each version contains.
 * `DESIGN.md` - design, source syntax, GOFF mapping, instruction table
   (section 5), diagnostics, tests.

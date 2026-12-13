@@ -527,7 +527,13 @@ void read_statements(StmtVec *out, const SrcLine *lines, size_t n, Reporter *rep
             buf_write(&ops, seg + p, end - p);
             rest = seg + end;
             while (*rest == ' ' || *rest == '\t') rest++;
-            if (end > p && seg[end - 1] == ',') {
+            /* ORG , (HLASM spelling of "next available location") is not a
+             * continuation: a lone comma as the whole operand must not swallow
+             * the next line. The same holds for other optional-operand
+             * statements that are written as "," on the line. */
+            if (ops.len == 1 && ops.p[0] == ',' && end - p == 1) {
+                /* a single "," operand: not a continuation */
+            } else if (end > p && seg[end - 1] == ',') {
                 if (plines && poffs && cur_pseg + 1 < nplines) {
                     free(seg);
                     cur_pseg++;

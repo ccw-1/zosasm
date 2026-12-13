@@ -105,6 +105,24 @@ static void test_options(void) {
     CHECK_STR(r, "L          LR    1,2                   r\n#macro M() {\n  LR    1,2\n#}\n");
 }
 
+static void test_cblock_idem(void) {
+    /* CBLOCK string literal tables with __align must survive zafmt: a
+     * formatter change that alters __align line breaks would otherwise
+     * have no failing test (MR-7). The exact column layout is not pinned
+     * here; fmt_idem verifies idempotence internally. */
+    const char *src =
+        "#pragma cblock s\n"
+        "#pragma cout int32_t r=%r4\n"
+        "#pragma cscratch %r0,%r1\n"
+        "#pragma ctemp %r12,64,down\n"
+        "#pragma cbegin\n"
+        "char *p = __align(8) \"hello\";\n"
+        "#pragma cend\n";
+    char *a = fmt_idem(src);
+    CHECK_MSG(strstr(a, "__align(8)") != NULL, "CBLOCK __align did not survive zafmt");
+    free(a);
+}
+
 int main(void) {
     test_fields();
     test_remarks();
@@ -114,6 +132,7 @@ int main(void) {
     test_comments_blank();
     test_blocks();
     test_options();
+    test_cblock_idem();
     printf("tests/test_fmt.c: %d checks, %d failed\n", t_count, t_fail);
     return t_fail != 0;
 }
