@@ -3626,11 +3626,28 @@ static int assign_base(int op) {
     }
 }
 
+/* Fold a compile time integer expression (case labels, intrinsic lengths).
+ * Casts are part of the expression: the parser inserts them between operands
+ * of different widths, so a label such as `case (1+2L)` reaches here as two
+ * E_CAST nodes around an addition.  Only integer casts fold; a pointer or
+ * floating operand is not an integer constant expression. */
 static int const_eval(CBExpr *e, int64_t *out) {
     int64_t a, b;
     if (!e) return 0;
     switch (e->kind) {
     case E_NUM: if (e->type.flt) return 0; *out = e->num; return 1;
+    case E_CAST: {
+        uint64_t v, mask;
+        if (e->type.ptr || e->type.flt || e->type.dfp || e->type.vec) return 0;
+        if (e->a->type.ptr || e->a->type.flt || e->a->type.dfp || e->a->type.vec) return 0;
+        if (!const_eval(e->a, &a)) return 0;
+        if (e->type.bits <= 0 || e->type.bits >= 64) { *out = a; return 1; }
+        mask = ((uint64_t)1 << e->type.bits) - 1;
+        v = (uint64_t)a & mask;
+        if (!e->type.unsig && (v & ((uint64_t)1 << (e->type.bits - 1)))) v |= ~mask;
+        *out = (int64_t)v;
+        return 1;
+    }
     case E_UN:
         if (!const_eval(e->a, &a)) return 0;
         if (e->op == '+') *out = a;
@@ -3645,8 +3662,14 @@ static int const_eval(CBExpr *e, int64_t *out) {
         case '+': *out = (int64_t)((uint64_t)a + (uint64_t)b); return 1;
         case '-': *out = (int64_t)((uint64_t)a - (uint64_t)b); return 1;
         case '*': *out = (int64_t)((uint64_t)a * (uint64_t)b); return 1;
-        case '/': if (!b) return 0; *out = a / b; return 1;
-        case '%': if (!b) return 0; *out = a % b; return 1;
+        /* INT64_MIN / -1 traps on x86 and is UB in C; wrap like the
+         * hardware would (macro_expr.c has the same guard) */
+        case '/': if (!b) return 0;
+                  if (b == -1) { *out = (int64_t)(0 - (uint64_t)a); return 1; }
+                  *out = a / b; return 1;
+        case '%': if (!b) return 0;
+                  if (b == -1) { *out = 0; return 1; }
+                  *out = a % b; return 1;
         case '&': *out = a & b; return 1;
         case '|': *out = a | b; return 1;
         case '^': *out = a ^ b; return 1;

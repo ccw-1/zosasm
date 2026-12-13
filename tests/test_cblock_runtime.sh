@@ -123,6 +123,9 @@ run_case int64low '' '' \
 run_case doublefrac '' '' \
     '#pragma cout int32_t c=%r4' \
     'double d = 0.1; c = (int32_t)(d * 10.0);' 1
+run_case casecast '' '' \
+    '#pragma cout int32_t c=%r4' \
+    'int64_t in = 3000000001; c = 8; switch (in) { case (1+3000000000): c = 9; break; case ((int64_t)4): c = 7; break; }' 9
 run_case floatcmp '' '' \
     '#pragma cout int32_t c=%r4' \
     'c = (1.5 < 2.25) + (2.5 >= 2.5) * 2;' 3

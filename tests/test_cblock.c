@@ -1476,6 +1476,37 @@ int main(void) {
            "#pragma cend\n"
            " END\n",
            "", "IILF %r0,X'9ABCDEF0'");
+    expect("case constant expressions with casts",
+           "#pragma cblock cs\n"
+           "#pragma cin int64_t in=%r2\n"
+           "#pragma cout int32_t r=%r4\n"
+           "#pragma cscratch %r0, %r1, %r5\n"
+           "#pragma ctemp %r12, 128, down\n"
+           "#pragma cbegin\n"
+           "r = 0;\n"
+           "switch (in) {\n"
+           "case (1+2L): r = 3; break;\n"
+           "case (1+3000000000): r = 4; break;\n"
+           "case ((int64_t)5): r = 5; break;\n"
+           "case (0x8000000000000000 / -1): r = 6; break;\n"
+           "}\n"
+           "#pragma cend\n"
+           " END\n",
+           "", "LGFI %r1,3");
+    expect("case float cast is not an integer constant",
+           "#pragma cblock cs\n"
+           "#pragma cin int64_t in=%r2\n"
+           "#pragma cout int32_t r=%r4\n"
+           "#pragma cscratch %r0, %r1, %r5\n"
+           "#pragma ctemp %r12, 128, down\n"
+           "#pragma cbegin\n"
+           "r = 0;\n"
+           "switch (in) {\n"
+           "case ((int64_t)1.5): r = 1; break;\n"
+           "}\n"
+           "#pragma cend\n"
+           " END\n",
+           "ZA5003 ZA5001", NULL);
     test_prno_elf();
     test_arch_builtins();
     test_atomic_builtins();
