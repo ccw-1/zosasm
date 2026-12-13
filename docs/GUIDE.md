@@ -263,6 +263,11 @@ with the operators `+ - * /`, unary `-`, `+` and `!`, parentheses, the
 comparisons `== != < <= > >=` and the logical `&&` and `||` (the result is
 1 or 0). Precedence, lowest first: `||`, `&&`, comparisons, `+ -`, `* /`.
 
+A decimal self-defining term is a 32-bit value: `0` to `2147483647`, and
+`2147483648` only directly after a unary minus (`-2147483648`). Write any
+other value as a hexadecimal term, up to `X'FFFFFFFF'` for 32 bits. HLASM
+rejects the decimal forms above `2147483647` too (`ASMA146E`).
+
 An expression is *absolute* (a number) or *relocatable* (a number plus the
 address of a section). The difference of two symbols of the same section is
 absolute; the sum of two relocatable symbols (`A+B`) cannot be relocated and is

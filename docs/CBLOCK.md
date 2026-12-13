@@ -736,7 +736,7 @@ expanded assembly.
 ## Tests
 
 * `make test` runs `tests/test_cblock.c`.
-* `make test-cblock-runtime` runs 48 generated ELF cases under `qemu-s390x`
+* `make test-cblock-runtime` runs 75 generated ELF cases under `qemu-s390x`
   when `s390x-linux-gnu-ld` and `qemu-s390x` are installed. The suite covers
   arithmetic, control flow, pointer arithmetic, `*p`, `p[i]`, `&local`,
   `__memcpy`, `__memmove`, `__memset`, `__strlen`, `__memchr`, `__memcmp`,
