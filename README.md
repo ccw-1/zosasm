@@ -17,7 +17,7 @@ Three workflows are supported:
 ## Quick start: convert HLASM to a GOFF object
 
 ```sh
-make                              # build all tools
+make                              # build all tools and the guide PDF
 
 build/hlasm2za old.asm            # HLASM source -> old.za (zosasm source)
 build/zosasm -o old.o old.za      # assemble old.za -> GOFF object
@@ -353,8 +353,9 @@ the object and writes no `.dbg` file.
 
 * `docs/GUIDE.md` - the **User's Guide**: the language, the tool and worked
   examples (`docs/examples/`, all assembled by `make test`).
-  `docs/zosasm-users-guide.pdf` is the same text as a PDF (`make pdf`; needs
-  pandoc and XeLaTeX; the PDF carries the version of `src/version.h`).
+  `docs/zosasm-users-guide.pdf` is the same text as a PDF. `make` rebuilds it
+  when `docs/GUIDE.md` changes; `make pdf` rebuilds it alone. It needs pandoc
+  and XeLaTeX, and the PDF carries the version of `src/version.h`.
 * `CHANGELOG.md` - what each version contains.
 * `DESIGN.md` - design, source syntax, GOFF mapping, instruction table
   (section 5), diagnostics, tests.

@@ -16,7 +16,7 @@ OBJ    := $(LIBSRC:src/%.c=build/%.o)
 TESTS  := $(patsubst tests/%.c,build/%,$(filter-out tests/test_threads.c,$(wildcard tests/test_*.c)))
 
 .PHONY: all test test-maclib test-mcp-asan test-free-asan test-cblock-runtime test-threads clean isa isa-check ebcdic-check pdf
-all: build/zosasm build/hlasm2za build/zafmt build/zosasm-mcp build/goffedit build/obj2goff
+all: build/zosasm build/hlasm2za build/zafmt build/zosasm-mcp build/goffedit build/obj2goff pdf
 
 build:
 	mkdir -p build
