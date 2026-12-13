@@ -176,13 +176,15 @@ static const char *emit_class(GoffWriter *w, const Module *m, Section *s, Class 
     pr.name_space = GOFF_NS_PARTS3;
     pr.length = (uint32_t)c->len;
     pr.offset = (uint32_t)c->base;
-    /* HLASM: a CATTR part reference carries the implied AMODE and no RMODE.
-     * RMODE(31)/RMODE(ANY) implies AMODE(31), RMODE(64) implies AMODE(64),
-     * and RMODE(24) leaves AMODE unspecified. */
+    /* HLASM: a CATTR part reference carries the CATTR RMODE (24 for the
+     * default and RMODE(24), 31 for RMODE(31) and RMODE(ANY), 64 for
+     * RMODE(64)) and the AMODE that RMODE implies.  A section level
+     * RMODE/AMODE statement does not reach the part.  RMODE(NONE), a zosasm
+     * extension, leaves both unset, as the class ED does. */
     if (c->attr.cattr) {
         pr.attr.amode = rmode == GOFF_RMODE_31 ? GOFF_AMODE_31 :
                         rmode == GOFF_RMODE_64 ? GOFF_AMODE_64 : 0;
-        pr.attr.rmode = 0;
+        pr.attr.rmode = rmode;
     } else {
         pr.attr.amode = s->amode;
         pr.attr.rmode = rmode;
