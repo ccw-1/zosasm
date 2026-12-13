@@ -111,12 +111,15 @@ def main():
     same = diff = herr = 0
     if len(hl) != len(zl):
         print('statement counts differ: hlasm %d zosasm %d' % (len(hl), len(zl)))
-        diff += abs(len(hl) - len(zl))
-    for (obj, msgs, src), (zo, zsrc) in itertools.zip_longest(hl, zl, fillvalue=None):
-        if obj is None or zo is None:
-            print('STATEMENT MISSING  hlasm=%r zosasm=%r' % (obj, zo))
+    # zip_longest yields the fillvalue itself (not a tuple to unpack) once one
+    # side runs out, so the check has to come before unpacking.
+    for he, ze in itertools.zip_longest(hl, zl, fillvalue=None):
+        if he is None or ze is None:
+            print('STATEMENT MISSING  hlasm=%r zosasm=%r' % (he, ze))
             diff += 1
             continue
+        obj, msgs, src = he
+        zo, zsrc = ze
         if norm(src) != norm(zsrc):
             print('SOURCE MISMATCH %r / %r' % (src, zsrc))
             diff += 1
