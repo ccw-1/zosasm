@@ -469,6 +469,11 @@ label in another class of the same section, a section or a DXD; zosasm writes
 its ESD id in the LD/PR ADA field (`ZA3038` for a bad name).  A class name is
 also accepted as a zosasm extension (generic `-disasm` uses it).  On an
 external symbol the attribute is accepted and ignored, as HLASM does.
+A section with a blank or whitespace-only name (`" " CSECT`) is implicitly
+scoped to `SECTION`, so two such sections from different objects do not
+collide at bind time. An explicit `SCOPE` on a blank name is accepted (a
+zosasm extension) and overrides that, but the section cannot be imported by
+name because it has none.
 
 <!-- example: sections.za -->
 ```za

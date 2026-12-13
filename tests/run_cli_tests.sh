@@ -458,6 +458,12 @@ ZA
 $X -o $T/caret.o $T/caret.za 2>$T/caret.err; check "caret continuation: rc" $? 0
 $X -dump $T/caret.o | grep -q '00 00 00 01 00 00 00 02'; check "caret continuation: bytes" $? 0
 
+# ORG , (HLASM next-available-location) is an empty operand, not a continuation
+printf "T CSECT\n DC C'AAAA'\n ORG ,\n DC C'BB'\n END\n" > $T/orgcomma.za
+$X -o $T/orgcomma.o $T/orgcomma.za 2>$T/orgcomma.err; check "ORG , rc" $? 0
+[ -s $T/orgcomma.err ] && { echo "FAIL cli: ORG , produced a diagnostic: $(cat $T/orgcomma.err)"; fail=1; }
+$X -dump $T/orgcomma.o | grep -q 'C1 C1 C1 C1 C2 C2'; check "ORG , does not swallow the next line" $? 0
+
 mcp '{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"zosasm_assemble","arguments":{"source":"T CSECT\n LR 1,1\n","dwarf":true,"dwarf_base64":true,"dwarf_dir":"/u/x"}}}' > $T/m.out
 grep -q '"dwarf_size":' $T/m.out && grep -q '"dwarf_base64":"f0VMR' $T/m.out; check "mcp assemble: dwarf" $? 0
 mcp '{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"zosasm_assemble","arguments":{"source":"T CSECT\n","dwarf":true,"dwarf_output":"x.dbg","format":"elf"}}}' > $T/m.out

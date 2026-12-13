@@ -262,7 +262,7 @@ string literal tables with optional `__align(N)`, `__sizeof`, `__offsetof`,
 `__strcmp` and `__strcpy`, plus initial `__popcnt`, `__lrv`/`__strv` and
 `__stck` builtins. With `-g`, CBLOCK locals appear in DWARF. Vector support
 is 273 of 323 builtins; the remainder (string, gather/scatter, encryption)
-are deferred — see `docs/CBLOCK.md` for the precise list.
+are deferred, see `docs/CBLOCK.md` for the precise list.
 
 A memory copy is a statement intrinsic:
 

@@ -85,7 +85,9 @@ Statement layout, one per line:
   diagnostic engine warns when a remark looks like a forgotten operand.)
 * **Continuation**: if the operand field ends with `,` the next line
   continues it; its leading blanks are skipped. A remark may follow the
-  comma. There is no length limit, so continuation is rarely needed.
+  comma. A lone `,` as the whole operand field is an empty operand and does
+  not continue (`ORG ,` is HLASM's spelling of "next available location" and
+  is accepted). There is no length limit, so continuation is rarely needed.
 * **Quoted symbols.** A symbol is plain (`A-Z a-z 0-9 @ # $ _`, not starting
   with a digit) or written between double quotes: `"a.b"`, `"ext sym"`,
   `"C++::f"`. Inside the quotes any character may be used, `\"` is a quote,
@@ -209,6 +211,16 @@ bytes + relocations. External symbols are ESD items of the module.
 An `END` entry point that belongs to a DSECT (a label of it, or the DSECT
 name) is an error (`ZA3012`): a DSECT has no text and no ESD, so the END
 record could not name it (HLASM rejects it too).
+
+A blank or whitespace-only section name (`" " CSECT`) cannot be referenced
+by name, so `emit.c` scopes it to `GOFF_SCOPE_SECTION` on both the SD and the
+LD even when the source left the scope unspecified (`bfc9f33`). That keeps
+two blank-named sections from different objects apart at bind time, as XL C
+does for `dir1/a.c` and `dir2/a.c`. An explicit
+`XATTR SCOPE(MODULE|LIBRARY|EXPORT)` on such a name is accepted as a zosasm
+extension and overrides the implicit scope; the binder accepts the object,
+but the section still cannot be imported by name (HLASM rejects the
+statement).
 
 Before anything is written, `module_validate` (in `emit.c`, also called by
 the ELF writer) checks what GOFF can hold: every class length and the entry
