@@ -26,6 +26,11 @@ Versions follow semantic versioning (`src/version.h`); releases are git tags
   cannot be written, and the relocation error path releases the writer and
   the section vectors.
 
+* The `__cu*`, `__clcl*`, `__mvclu` and `__cdsg` intrinsics initialise the
+  pair registers before `pick_pair` and skip the second pair when the first is
+  missing, so a short `cscratch` list no longer reads an indeterminate value
+  before the "needs ... cscratch" error.
+
 * `tools/oracle_cmp.py` reports the statements missing from one listing
   instead of raising `TypeError`, so `ibm_compare.sh` shows the difference.
 

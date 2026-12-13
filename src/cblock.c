@@ -5522,7 +5522,7 @@ static int eval(Cg *cg, CBExpr *e, int *slotp) {
             if (!strcmp(e->name, "__cu12") || !strcmp(e->name, "__cu14") ||
             !strcmp(e->name, "__cu21") || !strcmp(e->name, "__cu24") ||
             !strcmp(e->name, "__cu41") || !strcmp(e->name, "__cu42")) {
-            int p1, s1, p2, s2, rbad, has_bad, has_mask;
+            int p1 = -1, s1 = -1, p2 = -1, s2 = -1, rbad = -1, has_bad, has_mask;
             const char *ins = NULL;
             char *skip = NULL, *store = NULL;
             has_bad = strcmp(e->name, "__cu21") && strcmp(e->name, "__cu24");
@@ -5531,8 +5531,8 @@ static int eval(Cg *cg, CBExpr *e, int *slotp) {
                 !eval(cg, e->c, &sp) || !eval(cg, e->d, &sd) ||
                 (has_bad && !eval(cg, e->arg5, &sc))) return 0;
             p1 = pick_pair(b, 0, 0, &s1);
-            p2 = pick_pair(b, p1, s1, &s2);
-            rbad = pick_addr4(b, p1, s1, p2, s2);
+            p2 = p1 < 0 ? -1 : pick_pair(b, p1, s1, &s2);
+            rbad = p1 < 0 || p2 < 0 ? -1 : pick_addr4(b, p1, s1, p2, s2);
             if (p1 < 0 || p2 < 0 || rbad < 0) {
                 cb_error(b, e->line, e->col, "ZA5005",
                          "%s needs two even-odd cscratch pairs and a scratch register", e->name);
@@ -5572,14 +5572,14 @@ static int eval(Cg *cg, CBExpr *e, int *slotp) {
         }
         if (!strcmp(e->name, "__clcle") || !strcmp(e->name, "__clclu") ||
             !strcmp(e->name, "__mvcle") || !strcmp(e->name, "__mvclu")) {
-            int p1, s1, p2, s2, rpad, rval, tmp;
+            int p1 = -1, s1 = -1, p2 = -1, s2 = -1, rpad = -1, rval, tmp;
             int wide = !strcmp(e->name, "__clclu") || !strcmp(e->name, "__mvclu");
             if (!eval(cg, e->a, &sa) || !eval(cg, e->b, &sl) ||
                 !eval(cg, e->c, &sc) || !eval(cg, e->d, &sd) ||
                 !eval(cg, e->arg5, &sp)) return 0;
             p1 = pick_pair(b, 0, 0, &s1);
-            p2 = pick_pair(b, p1, s1, &s2);
-            rpad = pick_addr4(b, p1, s1, p2, s2);
+            p2 = p1 < 0 ? -1 : pick_pair(b, p1, s1, &s2);
+            rpad = p1 < 0 || p2 < 0 ? -1 : pick_addr4(b, p1, s1, p2, s2);
             rval = pick_addr5(b, p1, s1, p2, s2, rpad);
             if (p1 < 0 || p2 < 0 || rpad < 0 || rval < 0) {
                 cb_error(b, e->line, e->col, "ZA5005",
@@ -5750,13 +5750,13 @@ static int eval(Cg *cg, CBExpr *e, int *slotp) {
             return 1;
         }
         if (!strcmp(e->name, "__clcl")) {
-            int p1, s1, p2, s2, rt;
+            int p1 = -1, s1 = -1, p2 = -1, s2 = -1, rt = -1;
             if (!eval(cg, e->a, &sa) || !eval(cg, e->b, &sp) ||
                 !eval(cg, e->c, &sl) || !eval(cg, e->d, &sd) ||
                 !eval(cg, e->arg5, &sc)) return 0;
             p1 = pick_pair(b, 0, 0, &s1);
-            p2 = pick_pair(b, p1, s1, &s2);
-            rt = pick_addr4(b, p1, s1, p2, s2);
+            p2 = p1 < 0 ? -1 : pick_pair(b, p1, s1, &s2);
+            rt = p1 < 0 || p2 < 0 ? -1 : pick_addr4(b, p1, s1, p2, s2);
             if (p1 < 0 || p2 < 0 || rt < 0) {
                 cb_error(b, e->line, e->col, "ZA5005",
                          "__clcl needs two even-odd cscratch pairs and a scratch register");
@@ -6265,12 +6265,12 @@ static int eval(Cg *cg, CBExpr *e, int *slotp) {
             return 1;
         }
         if (!strcmp(e->name, "__cdsg")) {
-            int p1, p2, s1, s2, ra;
+            int p1 = -1, p2 = -1, s1 = -1, s2 = -1, ra = -1;
             if (!eval(cg, e->a, &sa) || !eval(cg, e->b, &sp) || !eval(cg, e->c, &sl))
                 return 0;
             p1 = pick_pair(b, 0, 0, &s1);
-            p2 = pick_pair(b, p1, s1, &s2);
-            ra = pick_addr4(b, p1, s1, p2, s2);
+            p2 = p1 < 0 ? -1 : pick_pair(b, p1, s1, &s2);
+            ra = p1 < 0 || p2 < 0 ? -1 : pick_addr4(b, p1, s1, p2, s2);
             if (p1 < 0 || p2 < 0 || ra < 0) {
                 cb_error(b, e->line, e->col, "ZA5005", "__cdsg needs two even-odd pairs and an address register");
                 return 0;
