@@ -114,6 +114,15 @@ CSTART   DS    0H" \
 run_case floatarith '' '' \
     '#pragma cout int32_t c=%r4' \
     'c = (int32_t)(1.5 + 2.25);' 3
+run_case uint32big '' '' \
+    '#pragma cout int32_t c=%r4' \
+    'uint32_t u = 0x80000000u; c = (int32_t)(u >> 24);' 128
+run_case int64low '' '' \
+    '#pragma cout int32_t c=%r4' \
+    'int64_t v = 0x123456789ABCDEF0; c = (int32_t)(v >> 56);' 18
+run_case doublefrac '' '' \
+    '#pragma cout int32_t c=%r4' \
+    'double d = 0.1; c = (int32_t)(d * 10.0);' 1
 run_case floatcmp '' '' \
     '#pragma cout int32_t c=%r4' \
     'c = (1.5 < 2.25) + (2.5 >= 2.5) * 2;' 3

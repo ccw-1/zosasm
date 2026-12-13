@@ -4475,18 +4475,25 @@ static void copy_slot(CBlock *b, int line, int dst, int src, CType t) {
     store_slot(b, line, dst, t, 0);
 }
 
+/* Materialise a constant.  The unsigned immediates are written as X'...' hex:
+ * a decimal self-defining term stops at 2^31-1 (HLASM ASMA146E), so
+ * `LLILF %r0,2147483648` and `IILF %r0,2576980378` would be rejected by the
+ * assembler's own expression parser for every value with bit 31 of a 32-bit
+ * half set.  That covers about half of all double literals. */
 static void load_imm(CBlock *b, int line, int64_t v, CType t, int reg) {
     uint64_t u = (uint64_t)v;
     if (t.bits == 32) {
-        if (t.unsig && u > INT32_MAX) asm_line(b, line, "LLILF %%r%d,%llu", reg, (unsigned long long)u);
-        else asm_line(b, line, "LGFI %%r%d,%lld", reg, (long long)v);
+        if (t.unsig && u > INT32_MAX)
+            asm_line(b, line, "LLILF %%r%d,X'%08llX'", reg, (unsigned long long)(u & 0xFFFFFFFFu));
+        else
+            asm_line(b, line, "LGFI %%r%d,%lld", reg, (long long)v);
     } else if (v >= INT32_MIN && v <= INT32_MAX) {
         asm_line(b, line, "LGFI %%r%d,%lld", reg, (long long)v);
     } else if (!t.unsig && v >= 0 && u <= UINT32_MAX) {
-        asm_line(b, line, "LLILF %%r%d,%llu", reg, (unsigned long long)u);
+        asm_line(b, line, "LLILF %%r%d,X'%08llX'", reg, (unsigned long long)u);
     } else {
-        asm_line(b, line, "IIHF %%r%d,%lu", reg, (unsigned long)(u >> 32));
-        asm_line(b, line, "IILF %%r%d,%lu", reg, (unsigned long)(u & 0xFFFFFFFFu));
+        asm_line(b, line, "IIHF %%r%d,X'%08llX'", reg, (unsigned long long)((u >> 32) & 0xFFFFFFFFu));
+        asm_line(b, line, "IILF %%r%d,X'%08llX'", reg, (unsigned long long)(u & 0xFFFFFFFFu));
     }
 }
 

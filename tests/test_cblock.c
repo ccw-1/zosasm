@@ -222,7 +222,7 @@ static void test_decimal_builtins(void) {
            "d = 2.25f;\n"
            "#pragma cend\n"
            " END\n",
-           "", "IIHF %r0,1073217536");
+           "", "IIHF %r0,X'3FF80000'");
     expect("float casts",
            "#pragma cblock a\n"
            "#pragma cout float f=%f4, int32_t i=%r2\n"
@@ -1443,6 +1443,39 @@ int main(void) {
            "#pragma cbegin\n"
            " END\n",
            "ZA5001", NULL);
+    expect("immediate spelling: uint32",
+           "#pragma cblock imm\n"
+           "#pragma cout int32_t r=%r4\n"
+           "#pragma cscratch %r0, %r1, %r5\n"
+           "#pragma ctemp %r12, 64, down\n"
+           "#pragma cbegin\n"
+           "uint32_t u = 0x80000000u;\n"
+           "r = (int32_t)(u >> 24);\n"
+           "#pragma cend\n"
+           " END\n",
+           "", "LLILF %r0,X'80000000'");
+    expect("immediate spelling: double low word",
+           "#pragma cblock imm\n"
+           "#pragma cout int32_t r=%r4\n"
+           "#pragma cscratch %r0, %r1, %r5, %f0\n"
+           "#pragma ctemp %r12, 64, down\n"
+           "#pragma cbegin\n"
+           "double d = 0.1;\n"
+           "r = (int32_t)d;\n"
+           "#pragma cend\n"
+           " END\n",
+           "", "IILF %r0,X'9999999A'");
+    expect("immediate spelling: 64-bit low word",
+           "#pragma cblock imm\n"
+           "#pragma cout int32_t r=%r4\n"
+           "#pragma cscratch %r0, %r1, %r5\n"
+           "#pragma ctemp %r12, 64, down\n"
+           "#pragma cbegin\n"
+           "int64_t v = 0x123456789ABCDEF0;\n"
+           "r = (int32_t)(v >> 60);\n"
+           "#pragma cend\n"
+           " END\n",
+           "", "IILF %r0,X'9ABCDEF0'");
     test_prno_elf();
     test_arch_builtins();
     test_atomic_builtins();
