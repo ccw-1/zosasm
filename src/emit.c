@@ -633,7 +633,7 @@ uint8_t *module_emit(Module *m, size_t *len, char *err, size_t errsz) {
                 }
                 if (!reloc_item(c, &c->relocs.v[keys[k].idx], &rlds[nrld], err, errsz)) {
                     free(keys);
-                    return NULL;
+                    goto fail; /* release the writer, the vectors and the RLD array */
                 }
                 nrld++;
             }
@@ -641,6 +641,7 @@ uint8_t *module_emit(Module *m, size_t *len, char *err, size_t errsz) {
         }
     if (nrld > 0) TRY(goff_write_rld(w, rlds, nrld));
     free(rlds);
+    rlds = NULL; /* the fail: label below frees it unconditionally */
 
     /* END */
     memset(&end, 0, sizeof end);
