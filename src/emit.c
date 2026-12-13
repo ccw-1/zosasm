@@ -502,9 +502,12 @@ uint8_t *module_emit(Module *m, size_t *len, char *err, size_t errsz) {
         sd.attr.common = s->kind == K_COM;
         apply_xattr(&sd.attr, xattr_of(m, s->name));
         apply_renameable(&sd, xattr_of(m, s->name));
-        /* a blank CSECT name cannot be referenced by name; scope it to the
-         * section so two blank-named CSECTs in different objects do not
-         * collide at bind time (XL C does this for dir1/a.c and dir2/a.c) */
+        /* a blank/whitespace-only CSECT name cannot be referenced by name;
+         * scope it to the section so two such CSECTs in different objects do
+         * not collide at bind time (XL C does this for dir1/a.c and
+         * dir2/a.c). An explicit XATTR SCOPE(MODULE|LIBRARY|EXPORT) on a
+         * blank name is accepted as a zosasm extension (the binder accepts
+         * it, but the object cannot be imported by name). */
         if (s->name[0] && sd.attr.scope == GOFF_SCOPE_UNSPEC && is_blank_name(s->name))
             sd.attr.scope = GOFF_SCOPE_SECTION;
         TRY(put_esd(w, &sd));

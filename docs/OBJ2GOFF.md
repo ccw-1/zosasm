@@ -61,7 +61,9 @@ label entries and the GOFF link module that names the `.dbg` file. This is a
 best-effort path:
 
 - There is no source line table because OBJ does not carry source rows.
-- XSD names longer than one record are truncated to the bytes available.
+- XSD names longer than one record are truncated to the bytes available
+  (40 bytes per XSD record) and a warning is printed; two names that
+  collide after truncation produce duplicate GOFF ESDs and a second warning.
 - Some SYM data entries are skipped because their variable-length layout is
   not needed for label names.
 - XPLINK, DLL linkage descriptors and binder-generated classes cannot be

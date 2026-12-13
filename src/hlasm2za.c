@@ -200,7 +200,7 @@ static int macro_dir(const char *dir, const char *outdir, const ConvOptions *o, 
         free(wbuf);
         free(path);
     }
-    fprintf(stderr, "hlasm2za: %lu members, %lu macros converted, %lu members failed, %lu warnings\n",
+    fprintf(stderr, "hlasm2za: %lu members, %lu macros converted (including aliases from cel.* members), %lu members failed, %lu warnings\n",
             (unsigned long)nmem, (unsigned long)nmac, (unsigned long)nfail, (unsigned long)nwarn);
     print_names("not assembler macros (PL/X)", notasm.n, notasm.v);
     print_names("no macro definition", nomacro.n, nomacro.v);

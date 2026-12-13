@@ -74,8 +74,9 @@ Status key: [x] done, [-] in progress, [ ] open.
 - [x] `hlasm2za` conversion of MACRO..MEND to `.zmac` with structure recovery (MACRO.md C1, sections 10 and 12), `-flat`, `-macro-dir`, `make test-maclib` (DESIGN.md 16.1; the macro forms of COPY/AREAD/PUNCH/AINSERT/OPSYN are converted; other system macros still need a library)
 - [x] MCP: restrict `path`/`output` to a workspace (the server directory;
       `ZOSASM_UNRESTRICTED` lifts the limit; DESIGN.md 18). Open: MCP prompts
-- [x] ELF: debug information (DWARF in `.debug_*`, `readelf`/`ld`/`gdb` under qemu-s390x)
+- [x] ELF: debug information (DWARF in `.debug_*`, `readelf`/`ld`/`gdb` under qemu-s390x) and GOFF CFI `.debug_frame` in the `.dbg` (AMODE 64 only, `DWCFI` directive; `8007fad`,DESIGN.md 22)
 - [ ] ELF: 31-bit class, run under qemu-s390x
+- [ ] GOFF CFI 24/31-bit (`DW_CFA_val_expression` + `DW_OP_deref_size 4`), dbx check
 - [ ] `hlasm2za`: macro expansion of common IBM macros (`SAVE`, `RETURN`, `WTO`...), `EQUREGS`, DC forms zosasm lacks
 - [x] golden tests (`golden.dump.txt`, `golden-rel.dump.txt`, `golden.elf` and `golden.dbg`), fuzzing of the reader/expression parser
 - [ ] documentation of every directive in `docs/`
