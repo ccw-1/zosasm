@@ -115,17 +115,23 @@ static int macro_dir(const char *dir, const char *outdir, const ConvOptions *o, 
         size_t len;
         char *path = xasprintf("%s/%s", dir, names.v[k]);
         char *text = read_file(path, &len), *res, *line;
-        FILE *w = tmpfile();
+        FILE *w;
         int nw = 0;
         long wl;
         char *wbuf;
         if (!text) {
             fprintf(stderr, "hlasm2za: %s: %s\n", path, strerror(errno));
+            free(path);
+            nfail++;
             bad = 1;
             continue;
         }
+        w = tmpfile();
         if (!w) {
             fprintf(stderr, "hlasm2za: cannot create a temporary file\n");
+            free(text);
+            free(path);
+            nfail++;
             bad = 1;
             continue;
         }
@@ -190,6 +196,7 @@ static int macro_dir(const char *dir, const char *outdir, const ConvOptions *o, 
                 if (!ok) {
                     fprintf(stderr, "hlasm2za: %s: %s\n", op, strerror(errno));
                     remove(tmp);
+                    nfail++;
                     bad = 1;
                 }
                 free(tmp);

@@ -74,7 +74,16 @@ static KMap *keys_of(const GoffModule *m, size_t *outn) {
         char *base = xasprintf("%s:%s", type_name(e->type), nm[0] ? nm : "?");
         char *key = xstrdup(base);
         for (j = 0; j < i; j++) if (!strcmp(k[j].key, key)) break;
-        if (j < i) { free(key); key = xasprintf("%s#%lu", base, (unsigned long)i + 1); }
+        if (j < i) {
+            /* a name may itself contain "#N" (XL C names do), so the
+             * generated suffix must be checked against every existing key */
+            unsigned long suffix = (unsigned long)i + 1;
+            do {
+                free(key);
+                key = xasprintf("%s#%lu", base, suffix++);
+                for (j = 0; j < i; j++) if (!strcmp(k[j].key, key)) break;
+            } while (j < i);
+        }
         free(base); free(nm);
         k[i].id = e->id; k[i].e = e; k[i].key = key;
     }
@@ -548,9 +557,14 @@ static const char *reverse_module(const Json *jm, Buf *out, char *err, size_t er
         for (i = 0; i < lens->n; i++) {
             Json *x = lens->v[i]; const char *k = json_str(x, "esd"); Json *lj = json_get(x, "length");
             dl[i].esdid = rid(map, nm, k);
-            if (lj && lj->type == JSON_STR && !strcmp(lj->str, "auto") && dl[i].esdid <= nm)
+            if (lj && lj->type == JSON_STR && !strcmp(lj->str, "auto")) {
+                if (dl[i].esdid < 1 || dl[i].esdid > nm) {
+                    snprintf(err, errsz, "length ESD key %s does not resolve", k ? k : "");
+                    free(dl);
+                    return "bad length ref";
+                }
                 dl[i].length = map[dl[i].esdid - 1].length;
-            else dl[i].length = (uint32_t)json_int(x, "length", 0);
+            } else dl[i].length = (uint32_t)json_int(x, "length", 0);
         }
         e = goff_write_len(w, dl, lens->n); free(dl);
         if (e) { snprintf(err, errsz, "%s", e); return "write LEN"; }

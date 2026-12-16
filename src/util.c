@@ -105,6 +105,14 @@ int za_strncmpi(const char *a, const char *b, size_t n) {
     return 0;
 }
 
+int za_empty_operands(const char *s, size_t n) {
+    size_t i;
+    if (!n) return 0;
+    for (i = 0; i < n; i++)
+        if (s[i] != ',' && s[i] != ' ' && s[i] != '\t') return 0;
+    return 1;
+}
+
 int za_parse_int(const char *s, int *out) {
     char *end = NULL;
     long v;

@@ -289,6 +289,14 @@ $X -E -I$T $T/cnt.za 2>&1 | grep -c "DC *F'" | grep -q '^3$'; check "the convert
 mkdir -p $T/zm; $H -macro-dir testdata/hlasm/lib -o $T/zm > $T/sum 2>&1; check "hlasm2za -macro-dir exit" $? 0
 [ -s $T/zm/COUNT.zmac ] && [ -s $T/zm/FIND.zmac ]; check "hlasm2za -macro-dir writes every member" $? 0
 grep -q '2 members' $T/sum; check "hlasm2za -macro-dir summary" $? 0
+# an unreadable member is counted as failed and must not stop the others
+mkdir -p $T/zmbad
+cp testdata/hlasm/lib/COUNT.mac $T/zmbad/GOOD.mac
+ln -s /nonexistent $T/zmbad/BAD.mac
+$H -macro-dir $T/zmbad -o $T/zmbadout > $T/zmbad.sum 2>&1
+check "hlasm2za -macro-dir unreadable member is an error" $? 1
+grep -q '1 members failed' $T/zmbad.sum; check "hlasm2za -macro-dir unreadable member is counted" $? 0
+[ -s $T/zmbadout/GOOD.zmac ]; check "hlasm2za -macro-dir still converts the readable member" $? 0
 # a member that cannot be written fails the batch (a directory in the way)
 mkdir -p $T/zm2/COUNT.zmac; $H -macro-dir testdata/hlasm/lib -o $T/zm2 >/dev/null 2>&1
 check "hlasm2za -macro-dir write failure is an error" $? 1
@@ -463,6 +471,10 @@ printf "T CSECT\n DC C'AAAA'\n ORG ,\n DC C'BB'\n END\n" > $T/orgcomma.za
 $X -o $T/orgcomma.o $T/orgcomma.za 2>$T/orgcomma.err; check "ORG , rc" $? 0
 [ -s $T/orgcomma.err ] && { echo "FAIL cli: ORG , produced a diagnostic: $(cat $T/orgcomma.err)"; fail=1; }
 $X -dump $T/orgcomma.o | grep -q 'C1 C1 C1 C1 C2 C2'; check "ORG , does not swallow the next line" $? 0
+printf "T CSECT\n DC C'AAAA'\n ORG ,,\n DC C'BB'\n END\n" > $T/orgcomma2.za
+$X -o $T/orgcomma2.o $T/orgcomma2.za 2>$T/orgcomma2.err; check "ORG ,, rc" $? 0
+[ -s $T/orgcomma2.err ] && { echo "FAIL cli: ORG ,, produced a diagnostic: $(cat $T/orgcomma2.err)"; fail=1; }
+$X -dump $T/orgcomma2.o | grep -q 'C1 C1 C1 C1 C2 C2'; check "ORG ,, does not swallow the next line" $? 0
 
 mcp '{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"zosasm_assemble","arguments":{"source":"T CSECT\n LR 1,1\n","dwarf":true,"dwarf_base64":true,"dwarf_dir":"/u/x"}}}' > $T/m.out
 grep -q '"dwarf_size":' $T/m.out && grep -q '"dwarf_base64":"f0VMR' $T/m.out; check "mcp assemble: dwarf" $? 0

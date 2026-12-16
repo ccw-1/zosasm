@@ -1251,10 +1251,13 @@ static void check_comma(Pp *pp, const char *part, int line) {
         while (is_blank((unsigned char)part[p])) p++;
         if (!part[p]) return;
     }
-    /* a lone "," operand (HLASM spelling of "next available location") is not a
-     * continuation: ORG , must not swallow the next line, and must not warn. */
+    /* An operand field of only commas and blanks (HLASM "ORG ," is "next
+     * available location") is a list of empty operands, not a continuation.
+     * This applies only when the line starts the statement: a continuation
+     * line of empty operands still continues the statement, exactly as
+     * reader.c joins it. */
     if (scan_operand_end(part, p, &end) && end > p && part[end - 1] == ',' &&
-        !(end - p == 1 && part[p] == ','))
+        (continuation || !za_empty_operands(part + p, end - p)))
         pp->comma = 1;
 }
 
