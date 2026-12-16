@@ -527,12 +527,13 @@ void read_statements(StmtVec *out, const SrcLine *lines, size_t n, Reporter *rep
             buf_write(&ops, seg + p, end - p);
             rest = seg + end;
             while (*rest == ' ' || *rest == '\t') rest++;
-            /* ORG , (HLASM spelling of "next available location") is not a
-             * continuation: a lone comma as the whole operand must not swallow
-             * the next line. The same holds for other optional-operand
-             * statements that are written as "," on the line. */
-            if (ops.len == 1 && ops.p[0] == ',' && end - p == 1) {
-                /* a single "," operand: not a continuation */
+            /* An operand field of only commas and blanks (HLASM "ORG ," is
+             * "next available location") is a list of empty operands, not a
+             * continuation. ops also holds earlier segments, so a
+             * continuation line of empty operands still continues the
+             * statement when the statement already had text. */
+            if (za_empty_operands(ops.p, ops.len)) {
+                /* empty operands only: not a continuation */
             } else if (end > p && seg[end - 1] == ',') {
                 if (plines && poffs && cur_pseg + 1 < nplines) {
                     free(seg);

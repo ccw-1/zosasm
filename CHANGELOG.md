@@ -6,6 +6,19 @@ Versions follow semantic versioning (`src/version.h`); releases are git tags
 
 ## Unreleased
 
+* `goffedit -r` rejects an unresolved ESD key for `"length":"auto"` instead of
+  reading before the key map. Generated `#N` keys no longer collide with a
+  legal name that already contains `#N`.
+
+* `hlasm2za -macro-dir` frees the member path and text and closes its temporary
+  stream on every error path, and counts unreadable or unwritable members as
+  failed. An unreadable member can no longer exhaust file descriptors and stop
+  later conversions.
+
+* An operand field of only commas and blanks (`ORG ,`, `ORG ,,`, ...) is a list
+  of empty operands, not a continuation. A continuation line of empty operands
+  still continues the statement, so the next line is not macro-expanded.
+
 * CBLOCK writes the immediate operands of `LLILF`, `IIHF` and `IILF` as
   `X'...'` hexadecimal. The decimal form ran into the assembler's own
   2^31-1 term limit whenever bit 31 of a 32-bit half was set, which broke

@@ -229,6 +229,14 @@ static void test_comma(void) {
     expect("comma then column 1", " DC A(1),\nLBL DC A(2)\n", " DC A(1),|LBL DC A(2)", "ZA4070");
     expect("comma then comment", " DC A(1),\n* c\n    A(2)\n", " DC A(1),|* c|    A(2)", "");
     expect("comma in remark", " LR 1,2 remark,\nLBL DC A(2)\n", " LR 1,2 remark,|LBL DC A(2)", "");
+    /* HLASM "ORG ," is a list of empty operands, not a continuation */
+    expect("empty operand list", " ORG ,,\nDC C'BB'\n", " ORG ,,|DC C'BB'", "");
+    expect("empty operands with blanks", " ORG , ,\nDC C'BB'\n", " ORG , ,|DC C'BB'", "");
+    /* a continuation line of empty operands still continues the statement;
+     * the next line is operand text and must not be macro-expanded */
+    expect("continuation line of empty operands",
+           "#macro MYMAC(x) {\n DC C'M&x'\n#}\n DC C'A',\n ,\n MYMAC 2\n",
+           " DC C'A',| ,| MYMAC 2", "");
 }
 
 static void test_builtins(void) {
