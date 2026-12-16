@@ -6,6 +6,8 @@ Versions follow semantic versioning (`src/version.h`); releases are git tags
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-16
+
 * `goffedit -r` rejects an unresolved ESD key for `"length":"auto"` instead of
   reading before the key map. Generated `#N` keys no longer collide with a
   legal name that already contains `#N`.
