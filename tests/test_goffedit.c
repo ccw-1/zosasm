@@ -179,10 +179,87 @@ static void test_key_collision(void) {
     goff_writer_free(w);
 }
 
+/* A contiguous second text record for an ESD id above 255 omits its offset
+ * in JSON; the reverse path must resolve that implicit offset for the same
+ * range of ids as the forward path. */
+static void test_text_offset_high_id(void) {
+    GoffWriter *w = goff_writer_new(1);
+    GoffESD e;
+    GoffEnd end;
+    const uint8_t *obj;
+    size_t n;
+    const char *err = NULL;
+    GoffModule *m, *m2;
+    char *js;
+    Json *j;
+    Buf out = {0};
+    char errbuf[256];
+    const char *re;
+    uint32_t last_sd = 0, last_ed = 0;
+    uint8_t data[4] = {1, 2, 3, 4};
+    int i;
+
+    for (i = 0; i < 150; i++) {
+        char nm[32];
+        snprintf(nm, sizeof nm, "S%d", i);
+        memset(&e, 0, sizeof e);
+        e.type = GOFF_SD;
+        setn(&e, nm);
+        e.name_space = GOFF_NS_NORMAL;
+        goff_write_esd(w, &e);
+        free(e.name);
+        last_sd = e.id;
+        snprintf(nm, sizeof nm, "T%d", i);
+        memset(&e, 0, sizeof e);
+        e.type = GOFF_ED;
+        e.parent = last_sd;
+        setn(&e, nm);
+        e.name_space = GOFF_NS_NORMAL;
+        e.length = 8;
+        e.attr.alignment = GOFF_ALIGN_DBL;
+        goff_write_esd(w, &e);
+        free(e.name);
+        last_ed = e.id;
+    }
+    CHECK_MSG(last_ed > 255, "last ESD id is %lu", (unsigned long)last_ed);
+    goff_write_text(w, last_ed, 0, GOFF_STYLE_BYTE, data, 4);
+    goff_write_text(w, last_ed, 4, GOFF_STYLE_BYTE, data, 4);
+    memset(&end, 0, sizeof end);
+    goff_write_end(w, &end, &obj, &n);
+    m = goff_parse(obj, n, &err);
+    CHECK_MSG(m != NULL, "parse: %s", err ? err : "");
+    if (!m) { goff_writer_free(w); return; }
+    js = module_json(m);
+    j = json_parse(js, strlen(js), &err);
+    CHECK_MSG(j != NULL, "json: %s", err ? err : "");
+    if (!j) { free(js); goff_free(m); goff_writer_free(w); return; }
+    re = reverse_module(j, &out, errbuf, sizeof errbuf);
+    CHECK_MSG(re == NULL, "reverse: %s", re ? errbuf : "");
+    if (!re) {
+        m2 = goff_parse((const uint8_t *)out.p, out.len, &err);
+        CHECK_MSG(m2 != NULL, "parse back: %s", err ? err : "");
+        if (m2) {
+            CHECK(m2->texts.n == 2);
+            if (m2->texts.n == 2) {
+                CHECK(m2->texts.v[0].offset == 0);
+                CHECK_MSG(m2->texts.v[1].offset == 4, "second text offset %lu",
+                          (unsigned long)m2->texts.v[1].offset);
+            }
+            goff_free(m2);
+        }
+    }
+    free(out.p);
+    json_free(j);
+    free(js);
+    goff_free(m);
+    goff_writer_free(w);
+}
+
 int main(void) {
     test_roundtrip();
     test_len_auto_unresolved();
     test_len_auto_ok();
     test_key_collision();
+    test_text_offset_high_id();
     TEST_MAIN_END();
 }

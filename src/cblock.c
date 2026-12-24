@@ -433,8 +433,11 @@ static CType type_usual(CType a, CType b) {
     if (a.flt || b.flt) return type_fp(a.flt && b.flt ? (a.bits > b.bits ? a.bits : b.bits) :
                                        (a.flt ? a.bits : b.bits));
     if (a.bits < 32 && b.bits < 32) return type_of(32, 0); /* integer promotion */
-    if (a.bits == 64 || b.bits == 64)
-        return type_of(64, (a.bits == 64 ? a.unsig : b.unsig));
+    if (a.bits == 64 || b.bits == 64) {
+        if (a.bits == 64 && b.bits == 64)
+            return type_of(64, a.unsig || b.unsig);
+        return type_of(64, a.bits == 64 ? a.unsig : b.unsig);
+    }
     if (a.bits == 32 && b.bits == 32) return type_of(32, a.unsig || b.unsig);
     return a.bits == 32 ? a : b;
 }
@@ -835,7 +838,7 @@ static CBExpr *mk_bin(Parser *p, int op, CBExpr *a, CBExpr *b) {
     } else if (op == '-' && a->type.ptr && b->type.ptr) {
         t = type_of(64, 0); /* byte pointer difference */
     } else if (op == '-' && a->type.ptr) {
-        t = type_ptr();
+        t = a->type;
     } else if (a->type.ptr || b->type.ptr) {
         cb_error(p->b, a->line, a->col, "ZA5002", "unsupported pointer operation");
         p->err = 1;
@@ -4391,6 +4394,14 @@ static long slot_off(CBlock *b, int slot) {
     return (long)slot * 8;
 }
 
+/* Address of the first byte of an n-slot value.  Slots grow downward in
+ * memory for "down" areas, so a 16-byte value stored in slots s and s+1
+ * starts at the offset of slot s+1 there.  Always add 8 for the second
+ * half: big-endian values must be contiguous in increasing address order. */
+static long slot_base(CBlock *b, int slot, int n) {
+    return b->temp_down ? slot_off(b, slot + n - 1) : slot_off(b, slot);
+}
+
 static const char *csrc_for(const CBlock *b, int line) {
     size_t i;
     for (i = 0; i < b->body_n; i++)
@@ -4450,8 +4461,9 @@ static void store_slot(CBlock *b, int line, int slot, CType t, int reg) {
 static void load_fp_slot(CBlock *b, int line, int slot, CType t, int fpr) {
     long off = slot_off(b, slot);
     if (t.bits == 128) {
-        asm_line(b, line, "LD %%f%d,%ld(%%r%d)", fpr, off, b->temp_reg);
-        asm_line(b, line, "LD %%f%d,%ld(%%r%d)", fpr + 2, slot_off(b, slot + 1), b->temp_reg);
+        long base = slot_base(b, slot, 2);
+        asm_line(b, line, "LD %%f%d,%ld(%%r%d)", fpr, base, b->temp_reg);
+        asm_line(b, line, "LD %%f%d,%ld(%%r%d)", fpr + 2, base + 8, b->temp_reg);
         return;
     }
     asm_line(b, line, t.bits == 32 ? "LE %%f%d,%ld(%%r%d)" : "LD %%f%d,%ld(%%r%d)",
@@ -4461,8 +4473,9 @@ static void load_fp_slot(CBlock *b, int line, int slot, CType t, int fpr) {
 static void store_fp_slot(CBlock *b, int line, int slot, CType t, int fpr) {
     long off = slot_off(b, slot);
     if (t.bits == 128) {
-        asm_line(b, line, "STD %%f%d,%ld(%%r%d)", fpr, off, b->temp_reg);
-        asm_line(b, line, "STD %%f%d,%ld(%%r%d)", fpr + 2, slot_off(b, slot + 1), b->temp_reg);
+        long base = slot_base(b, slot, 2);
+        asm_line(b, line, "STD %%f%d,%ld(%%r%d)", fpr, base, b->temp_reg);
+        asm_line(b, line, "STD %%f%d,%ld(%%r%d)", fpr + 2, base + 8, b->temp_reg);
         return;
     }
     asm_line(b, line, t.bits == 32 ? "STE %%f%d,%ld(%%r%d)" : "STD %%f%d,%ld(%%r%d)",
@@ -4470,11 +4483,11 @@ static void store_fp_slot(CBlock *b, int line, int slot, CType t, int fpr) {
 }
 
 static void load_vec_slot(CBlock *b, int line, int slot, int vr) {
-    asm_line(b, line, "VL %%v%d,%ld(%%r%d)", vr, slot_off(b, slot), b->temp_reg);
+    asm_line(b, line, "VL %%v%d,%ld(%%r%d)", vr, slot_base(b, slot, 2), b->temp_reg);
 }
 
 static void store_vec_slot(CBlock *b, int line, int slot, int vr) {
-    asm_line(b, line, "VST %%v%d,%ld(%%r%d)", vr, slot_off(b, slot), b->temp_reg);
+    asm_line(b, line, "VST %%v%d,%ld(%%r%d)", vr, slot_base(b, slot, 2), b->temp_reg);
 }
 
 static void store_fp_mem(CBlock *b, int line, CType t, int fpr, int addr) {
@@ -4488,10 +4501,11 @@ static void store_fp_mem(CBlock *b, int line, CType t, int fpr, int addr) {
 
 static void copy_slot(CBlock *b, int line, int dst, int src, CType t) {
     if (t.vec || t.bits == 128) {
-        asm_line(b, line, "LG %%r0,%ld(%%r%d)", slot_off(b, src), b->temp_reg);
-        asm_line(b, line, "STG %%r0,%ld(%%r%d)", slot_off(b, dst), b->temp_reg);
-        asm_line(b, line, "LG %%r0,%ld(%%r%d)", slot_off(b, src + 1), b->temp_reg);
-        asm_line(b, line, "STG %%r0,%ld(%%r%d)", slot_off(b, dst + 1), b->temp_reg);
+        long sb = slot_base(b, src, 2), db = slot_base(b, dst, 2);
+        asm_line(b, line, "LG %%r0,%ld(%%r%d)", sb, b->temp_reg);
+        asm_line(b, line, "STG %%r0,%ld(%%r%d)", db, b->temp_reg);
+        asm_line(b, line, "LG %%r0,%ld(%%r%d)", sb + 8, b->temp_reg);
+        asm_line(b, line, "STG %%r0,%ld(%%r%d)", db + 8, b->temp_reg);
         return;
     }
     load_slot(b, line, src, t, 0);
@@ -4670,8 +4684,11 @@ static void load_fp_from_slot(CBlock *b, int line, int slot, CType src, int fpr,
             else asm_line(b, line, "CXFBR %%f%d,%%r0", fpr);
         }
     } else if (bits == 64) {
-        if (src.unsig) asm_line(b, line, "CELGBR %%f%d,0,%%r0,0", fpr);
+        if (src.unsig) asm_line(b, line, "CDLGBR %%f%d,0,%%r0,0", fpr);
         else asm_line(b, line, "CDGBR %%f%d,%%r0", fpr);
+    } else if (src.bits == 64) {
+        if (src.unsig) asm_line(b, line, "CELGBR %%f%d,0,%%r0,0", fpr);
+        else asm_line(b, line, "CEGBR %%f%d,%%r0", fpr);
     } else {
         if (src.unsig) asm_line(b, line, "CELFBR %%f%d,0,%%r0,0", fpr);
         else asm_line(b, line, "CEFBR %%f%d,%%r0", fpr);
@@ -4778,7 +4795,7 @@ static int emit_msa5_check(Cg *cg, int line, const char *absent, int *tmpout) {
     CBlock *b = cg->b;
     int tmp = alloc_slots(cg, 4);
     if (b->elf) {
-        asm_line(b, line, "LA %%r1,%ld(%%r%d)", slot_off(b, tmp), b->temp_reg);
+        asm_line(b, line, "LA %%r1,%ld(%%r%d)", slot_base(b, tmp, 4), b->temp_reg);
         asm_line(b, line, "LGHI %%r0,3");
         asm_line(b, line, "STFLE 0(%%r1)");
         asm_line(b, line, "TM 7(%%r1),64");
@@ -4950,7 +4967,7 @@ static int eval_bin(Cg *cg, CBExpr *e, int *slotp) {
         load_slot(b, e->line, s1, e->b->type, 1);
         if (e->a->type.ptr && e->b->type.ptr) {
             asm_line(b, e->line, "SGR %%r0,%%r1");
-            if (shift) asm_line(b, e->line, "SRLG %%r0,%%r0,%d", shift);
+            if (shift) asm_line(b, e->line, "SRAG %%r0,%%r0,%d", shift);
         } else {
             if (shift) asm_line(b, e->line, "SLLG %%r1,%%r1,%d", shift);
             asm_line(b, e->line, e->op == '-' ? "SGR %%r0,%%r1" : "AGR %%r0,%%r1");
@@ -5116,7 +5133,9 @@ static int eval(Cg *cg, CBExpr *e, int *slotp) {
             cb_error(b, e->line, e->col, "ZA5005", "& needs a nonzero scratch register");
             return 0;
         }
-        asm_line(b, e->line, "LA %%r%d,%ld(%%r%d)", addr, slot_off(b, e->var->slot), b->temp_reg);
+        asm_line(b, e->line, "LA %%r%d,%ld(%%r%d)", addr,
+                 slot_base(b, e->var->slot, (e->var->type.vec || e->var->type.bits == 128) ? 2 : 1),
+                 b->temp_reg);
         res = alloc_slot(cg);
         store_slot(b, e->line, res, type_ptr(), addr);
         *slotp = res;
@@ -5418,6 +5437,7 @@ static int eval(Cg *cg, CBExpr *e, int *slotp) {
                 return 0;
             }
             load_slot(b, e->line, sa, type_ptr(), addr);
+            asm_line(b, e->line, "LGHI %%r0,0");
             asm_line(b, e->line, "STFLE 0(%%r%d)", addr);
             asm_line(b, e->line, "IPM %%r0");
             asm_line(b, e->line, "SRL %%r0,28");
@@ -5427,59 +5447,51 @@ static int eval(Cg *cg, CBExpr *e, int *slotp) {
             return 1;
         }
         if (!strcmp(e->name, "__facility")) {
-            int base, count, bitr, shift;
+            int base, bitr, shift;
             int tmp;
-            char *loop = new_label(b), *done = new_label(b);
             char *zero = new_label(b), *store = new_label(b);
-            if (!eval(cg, e->a, &sa)) { free(loop); free(done); free(zero); free(store); return 0; }
+            if (!eval(cg, e->a, &sa)) { free(zero); free(store); return 0; }
             base = pick_addr(b, 0, 0);
-            count = pick_addr(b, base, 0);
-            bitr = pick_addr3(b, base, count, 0);
-            shift = pick_addr4(b, base, count, bitr, 0);
-            if (base < 0 || count < 0 || bitr < 0 || shift < 0) {
+            bitr = pick_addr(b, base, 0);
+            shift = pick_addr3(b, base, bitr, 0);
+            if (base < 0 || bitr < 0 || shift < 0) {
                 cb_error(b, e->line, e->col, "ZA5005",
                          "__facility needs three scratch registers");
-                free(loop); free(done); free(zero); free(store);
+                free(zero); free(store);
                 return 0;
             }
             tmp = alloc_slots(cg, 4);
             load_slot(b, e->line, sa, e->a->type, bitr);
             asm_line(b, e->line, "CGHI %%r%d,255", bitr);
             asm_line(b, e->line, "BRCL 2,%s", zero);
+            asm_line(b, e->line, "CGHI %%r%d,0", bitr);
+            asm_line(b, e->line, "BRCL 4,%s", zero);
+            asm_line(b, e->line, "LA %%r%d,%ld(%%r%d)", base, slot_base(b, tmp, 4), b->temp_reg);
+            asm_line(b, e->line, "XC 0(32,%%r%d),0(%%r%d)", base, base);
+            asm_line(b, e->line, "LGHI %%r0,3");
+            asm_line(b, e->line, "STFLE 0(%%r%d)", base);
             asm_line(b, e->line, "LGR %%r0,%%r%d", bitr);
             asm_line(b, e->line, "SRL %%r0,6");
-            asm_line(b, e->line, "AHI %%r0,1");
-            asm_line(b, e->line, "LGR %%r%d,%%r0", count);
-            asm_line(b, e->line, "LA %%r%d,%ld(%%r%d)", base, slot_off(b, tmp), b->temp_reg);
-            emit_label(b, e->line, loop);
-            asm_line(b, e->line, "STFLE 0(%%r%d)", base);
-            asm_line(b, e->line, "IPM %%r0");
-            asm_line(b, e->line, "SRL %%r0,28");
-            asm_line(b, e->line, "AHI %%r%d,-1", count);
-            asm_line(b, e->line, "BRCL 8,%s", done);
-            asm_line(b, e->line, "LTR %%r0,%%r0");
-            asm_line(b, e->line, "BRCL 8,%s", zero);
-            asm_line(b, e->line, "AHI %%r%d,8", base);
-            asm_line(b, e->line, "BRCL 15,%s", loop);
-            emit_label(b, e->line, zero);
-            asm_line(b, e->line, "LGHI %%r0,0");
-            asm_line(b, e->line, "BRCL 15,%s", store);
-            emit_label(b, e->line, done);
+            asm_line(b, e->line, "SLLG %%r0,%%r0,3");
+            asm_line(b, e->line, "AGR %%r%d,%%r0", base);
+            asm_line(b, e->line, "LG %%r0,0(%%r%d)", base);
             asm_line(b, e->line, "NILF %%r%d,63", bitr);
             asm_line(b, e->line, "LGHI %%r%d,63", shift);
             asm_line(b, e->line, "SGR %%r%d,%%r%d", shift, bitr);
             asm_line(b, e->line, "LGHI %%r%d,1", bitr);
             asm_line(b, e->line, "SLLG %%r%d,%%r%d,0(%%r%d)", bitr, bitr, shift);
-            asm_line(b, e->line, "LG %%r0,0(%%r%d)", base);
             asm_line(b, e->line, "NGR %%r0,%%r%d", bitr);
             asm_line(b, e->line, "LGHI %%r0,0");
             asm_line(b, e->line, "BRCL 8,%s", store);
             asm_line(b, e->line, "LGHI %%r0,1");
+            asm_line(b, e->line, "BRCL 15,%s", store);
+            emit_label(b, e->line, zero);
+            asm_line(b, e->line, "LGHI %%r0,0");
             emit_label(b, e->line, store);
             res = alloc_slot(cg);
             store_slot(b, e->line, res, type_of(32, 0), 0);
             *slotp = res;
-            free(loop); free(done); free(zero); free(store);
+            free(zero); free(store);
             return 1;
         }
         if (!strcmp(e->name, "__facility_test")) {
@@ -5623,7 +5635,7 @@ static int eval(Cg *cg, CBExpr *e, int *slotp) {
                 return 0;
             }
             emit_msa5_check(cg, e->line, absent, &tmp);
-            asm_line(b, e->line, "LA %%r1,%ld(%%r%d)", slot_off(b, tmp), b->temp_reg);
+            asm_line(b, e->line, "LA %%r1,%ld(%%r%d)", slot_base(b, tmp, 4), b->temp_reg);
             asm_line(b, e->line, "LGHI %%r0,0");
             asm_line(b, e->line, "PRNO %%r2,%%r2");
             asm_line(b, e->line, "LLGC %%r0,14(%%r1)");
@@ -7224,10 +7236,10 @@ static int eval(Cg *cg, CBExpr *e, int *slotp) {
                 return 0;
             }
             load_slot(b, e->line, sa, e->a->type, 0);
-            asm_line(b, e->line, "STG %%r0,%ld(%%r%d)", slot_off(b, tmp), b->temp_reg);
+            asm_line(b, e->line, "STG %%r0,%ld(%%r%d)", slot_base(b, tmp, 2), b->temp_reg);
             load_slot(b, e->line, sp, e->b->type, 0);
-            asm_line(b, e->line, "STG %%r0,%ld(%%r%d)", slot_off(b, tmp + 1), b->temp_reg);
-            asm_line(b, e->line, "VL %%v%d,%ld(%%r%d)", vr, slot_off(b, tmp), b->temp_reg);
+            asm_line(b, e->line, "STG %%r0,%ld(%%r%d)", slot_base(b, tmp, 2) + 8, b->temp_reg);
+            asm_line(b, e->line, "VL %%v%d,%ld(%%r%d)", vr, slot_base(b, tmp, 2), b->temp_reg);
             res = alloc_slots(cg, 2);
             store_vec_slot(b, e->line, res, vr);
             *slotp = res;
@@ -8734,79 +8746,12 @@ static int emit_strcmp_cond(Cg *cg, CBExpr *e, int op, const char *false_label) 
 
 static int emit_facility_cond(Cg *cg, CBExpr *e, const char *zero) {
     CBlock *b = cg->b;
-    int sa, sp, base, count, bitr, shift, tmp;
-    if (!strcmp(e->name, "__facility")) {
-        char *loop = new_label(b), *done = new_label(b), *no = new_label(b);
-        if (!eval(cg, e->a, &sa)) { free(loop); free(done); free(no); return 0; }
-        base = pick_addr(b, 0, 0);
-        count = pick_addr(b, base, 0);
-        bitr = pick_addr3(b, base, count, 0);
-        shift = pick_addr4(b, base, count, bitr, 0);
-        if (base < 0 || count < 0 || bitr < 0 || shift < 0) {
-            cb_error(b, e->line, e->col, "ZA5005", "__facility needs four scratch registers");
-            free(loop); free(done); free(no);
-            return 0;
-        }
-        tmp = alloc_slots(cg, 4);
-        load_slot(b, e->line, sa, e->a->type, bitr);
-        asm_line(b, e->line, "CGHI %%r%d,255", bitr);
-        asm_line(b, e->line, "BRCL 2,%s", zero);
-        asm_line(b, e->line, "LGR %%r0,%%r%d", bitr);
-        asm_line(b, e->line, "SRL %%r0,6");
-        asm_line(b, e->line, "AHI %%r0,1");
-        asm_line(b, e->line, "LGR %%r%d,%%r0", count);
-        asm_line(b, e->line, "LA %%r%d,%ld(%%r%d)", base, slot_off(b, tmp), b->temp_reg);
-        emit_label(b, e->line, loop);
-        asm_line(b, e->line, "STFLE 0(%%r%d)", base);
-        asm_line(b, e->line, "IPM %%r0");
-        asm_line(b, e->line, "SRL %%r0,28");
-        asm_line(b, e->line, "AHI %%r%d,-1", count);
-        asm_line(b, e->line, "BRCL 8,%s", done);
-        asm_line(b, e->line, "LTR %%r0,%%r0");
-        asm_line(b, e->line, "BRCL 8,%s", no);
-        asm_line(b, e->line, "AHI %%r%d,8", base);
-        asm_line(b, e->line, "BRCL 15,%s", loop);
-        emit_label(b, e->line, no);
-        asm_line(b, e->line, "BRCL 15,%s", zero);
-        emit_label(b, e->line, done);
-        asm_line(b, e->line, "NILF %%r%d,63", bitr);
-        asm_line(b, e->line, "LGHI %%r%d,63", shift);
-        asm_line(b, e->line, "SGR %%r%d,%%r%d", shift, bitr);
-        asm_line(b, e->line, "LGHI %%r%d,1", bitr);
-        asm_line(b, e->line, "SLLG %%r%d,%%r%d,0(%%r%d)", bitr, bitr, shift);
-        asm_line(b, e->line, "LG %%r0,0(%%r%d)", base);
-        asm_line(b, e->line, "NGR %%r0,%%r%d", bitr);
-        asm_line(b, e->line, "BRCL 8,%s", zero);
-        free(loop); free(done); free(no);
-        return 1;
-    }
-    if (!strcmp(e->name, "__facility_test")) {
-        if (!eval(cg, e->a, &sa) || !eval(cg, e->b, &sp)) return 0;
-        base = pick_addr(b, 0, 0);
-        bitr = pick_addr(b, base, 0);
-        shift = pick_addr3(b, base, bitr, 0);
-        if (base < 0 || bitr < 0 || shift < 0) {
-            cb_error(b, e->line, e->col, "ZA5005",
-                     "__facility_test needs three scratch registers");
-            return 0;
-        }
-        load_slot(b, e->line, sa, type_ptr(), base);
-        load_slot(b, e->line, sp, e->b->type, bitr);
-        asm_line(b, e->line, "LGR %%r0,%%r%d", bitr);
-        asm_line(b, e->line, "SRL %%r0,6");
-        asm_line(b, e->line, "SLLG %%r0,%%r0,3");
-        asm_line(b, e->line, "AGR %%r%d,%%r0", base);
-        asm_line(b, e->line, "NILF %%r%d,63", bitr);
-        asm_line(b, e->line, "LGHI %%r%d,63", shift);
-        asm_line(b, e->line, "SGR %%r%d,%%r%d", shift, bitr);
-        asm_line(b, e->line, "LGHI %%r%d,1", bitr);
-        asm_line(b, e->line, "SLLG %%r%d,%%r%d,0(%%r%d)", bitr, bitr, shift);
-        asm_line(b, e->line, "LG %%r0,0(%%r%d)", base);
-        asm_line(b, e->line, "NGR %%r0,%%r%d", bitr);
-        asm_line(b, e->line, "BRCL 8,%s", zero);
-        return 1;
-    }
-    return 0;
+    int s;
+    if (!eval(cg, e, &s)) return 0;
+    load_slot(b, e->line, s, e->type, 0);
+    emit_test(b, e->line, e->type);
+    asm_line(b, e->line, "BRCL 8,%s", zero);
+    return 1;
 }
 
 static int emit_cond_zero(Cg *cg, CBExpr *e, const char *label) {
@@ -9092,29 +9037,16 @@ static int codegen_intrinsic(Cg *cg, CBStmt *st) {
             asm_line(b, st->line, "LTGR %%r0,%%r0");
             asm_line(b, st->line, "BRCL 8,%s", end);
             {
-                int treg = pick_addr(b, addr_d, addr_s);
-                if (treg < 0) {
-                    /* no third scratch register: copy the tail one byte at a time */
-                    emit_label(b, st->line, top);
-                    asm_line(b, st->line, "MVC 0(1,%%r%d),0(%%r%d)", addr_d, addr_s);
-                    asm_line(b, st->line, "AGHI %%r%d,1", addr_d);
-                    asm_line(b, st->line, "AGHI %%r%d,1", addr_s);
-                    asm_line(b, st->line, "AGHI %%r0,-1");
-                    asm_line(b, st->line, "BRCL 7,%s", top);
-                } else {
-                    char *tmpl = new_label(b), *ex = new_label(b);
-                    /* EX ORs the low byte of a nonzero register into the MVC
-                       length byte. R0 cannot be used: EX with an R1 field of
-                       zero performs no ORing at all. */
-                    asm_line(b, st->line, "AGHI %%r0,-1");
-                    asm_line(b, st->line, "BRCL 15,%s", ex);
-                    emit_label(b, st->line, tmpl);
-                    asm_line(b, st->line, "MVC 0(0,%%r%d),0(%%r%d)", addr_d, addr_s);
-                    emit_label(b, st->line, ex);
-                    asm_line(b, st->line, "LARL %%r%d,%s", treg, tmpl);
-                    asm_line(b, st->line, "EX %%r%d,0(%%r%d)", treg, treg);
-                    free(tmpl); free(ex);
-                }
+                /* Copy the tail (<256 bytes) one byte at a time.  An EX over
+                   an MVC template cannot use R0 for the length (EX with an
+                   R1 field of zero ORs nothing), and no other scratch register
+                   is guaranteed to be free for the template address. */
+                emit_label(b, st->line, top);
+                asm_line(b, st->line, "MVC 0(1,%%r%d),0(%%r%d)", addr_d, addr_s);
+                asm_line(b, st->line, "AGHI %%r%d,1", addr_d);
+                asm_line(b, st->line, "AGHI %%r%d,1", addr_s);
+                asm_line(b, st->line, "AGHI %%r0,-1");
+                asm_line(b, st->line, "BRCL 7,%s", top);
             }
             free(chunk); free(after);
         }
@@ -9225,13 +9157,8 @@ while_fail:
         emit_label(b, st->line, top);
         if (!codegen_block(cg, &st->body)) goto do_fail;
         emit_label(b, st->line, cont);
-        {
-            int s;
-            if (!eval(cg, st->cond, &s)) goto do_fail;
-            load_slot(b, st->cond->line, s, st->cond->type, 0);
-            emit_test(b, st->cond->line, st->cond->type);
-            asm_line(b, st->line, "BRCL 7,%s", top);
-        }
+        if (!emit_cond_zero(cg, st->cond, end)) goto do_fail;
+        asm_line(b, st->line, "BRCL 15,%s", top);
         emit_label(b, st->line, end);
         cg->ctrl_depth--;
         free(top); free(cont); free(end);
@@ -9704,7 +9631,8 @@ int cblock_compile(const char *file, int line, const char *head, const CBlockLin
                         cv->bits = v->type.ptr ? 0 : v->type.bits;
                         cv->unsig = v->type.unsig;
                         cv->ptr = v->type.ptr;
-                        cv->off = slot_off(&b, v->slot);
+                        cv->off = slot_base(&b, v->slot,
+                                            (v->type.vec || v->type.bits == 128) ? 2 : 1);
                     }
                     vec_push(b.debug, cd);
                 }

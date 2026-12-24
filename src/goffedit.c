@@ -443,10 +443,12 @@ static const char *reverse_module(const Json *jm, Buf *out, char *err, size_t er
         }
     }
     /* resolve implicit text offsets */
-    { uint32_t last[256]; int seen[256]; memset(last, 0, sizeof last); memset(seen, 0, sizeof seen);
+    /* The forward writer omits a text offset only for ESD ids below 1024;
+       keep the same bound here so implicit offsets resolve the same way. */
+    { uint32_t last[1024]; int seen[1024]; memset(last, 0, sizeof last); memset(seen, 0, sizeof seen);
       for (i = 0; i < nt; i++) { uint32_t id = rid(map, nm, tx[i].key);
-        if (!tx[i].has_offset && id < 256 && seen[id]) tx[i].offset = last[id];
-        if (id < 256) { seen[id] = 1; last[id] = tx[i].offset + (uint32_t)tx[i].data.len; } }
+        if (!tx[i].has_offset && id < 1024 && seen[id]) tx[i].offset = last[id];
+        if (id < 1024) { seen[id] = 1; last[id] = tx[i].offset + (uint32_t)tx[i].data.len; } }
     }
     /* header */
     if (hdr) {
