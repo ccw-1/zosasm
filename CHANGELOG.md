@@ -6,6 +6,38 @@ Versions follow semantic versioning (`src/version.h`); releases are git tags
 
 ## Unreleased
 
+* CBLOCK: 16-byte values (`long double`, `__vector`) in a `ctemp ... down`
+  area are now stored contiguously in big-endian order and `&local` points
+  at the first byte. The facility list and the MSA5 check also address
+  their temporary blocks from the low end of the down-growing area.
+
+* CBLOCK: runtime-size `__memcpy` no longer uses the low byte of a code
+  label as the tail copy length. The tail is copied one byte at a time,
+  so bytes past the requested length stay untouched and the last requested
+  byte is always copied.
+
+* CBLOCK: `__stfle` sets general register 0 to zero before STFLE, so it
+  stores exactly one doubleword as documented. `__facility` reads the
+  facility list with a single 4-doubleword STFLE, rejects negative bit
+  numbers, and agrees with `__facility_test` at bits 64 and above.
+
+* CBLOCK: typed pointer subtraction keeps the element type (`(p-1)-(p-2)`
+  is one element, not four bytes), and negative pointer differences use an
+  arithmetic right shift. The usual arithmetic conversions make a 64-bit
+  unsigned operand win over a signed 64-bit operand.
+
+* CBLOCK: integer-to-BFP conversions use the width of the source. Casting
+  `uint64_t` to `double` uses `CDLGBR` (not the short-BFP `CELGBR`), and
+  casting a 64-bit integer to `float` uses `CEGBR`/`CELGBR` instead of
+  truncating to 32 bits.
+
+* CBLOCK: `do { } while (float_expr)` evaluates the condition with the
+  floating-point compare, matching `if` and `while`.
+
+* `goffedit -r`: implicit text offsets resolve for the same ESD id range
+  as the forward writer (ids below 1024), so a second contiguous text
+  record for an ESD above 255 keeps its offset.
+
 ## 0.8.0 - 2026-12-16
 
 * `goffedit -r` rejects an unresolved ESD key for `"length":"auto"` instead of

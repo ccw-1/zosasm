@@ -475,6 +475,61 @@ run_case vsrab_splats "$VSHIFT_SETUP" "$VSHIFT_ONLY_A" "$VSHIFT_COUT" \
     'c = __vec_srab(a, __vec_splats_u4(0x20));
 s = __vec_extract_s4(c, 0);' 255 "$VSHIFT_SCRATCH"
 
+# runtime-size memcpy tail: the bytes past the requested length must stay
+# untouched, and the last requested byte must be copied.
+run_case memcpyguard '         LGR   %r2,%r15
+         AGHI  %r2,-1200
+         LGR   %r3,%r15
+         AGHI  %r3,-900
+         LHI   %r7,257' \
+    '#pragma cin uint8_t *d=%r2, uint8_t *s=%r3, int32_t n=%r7' \
+    '#pragma cout int32_t c=%r4' \
+    '__memset(d, 238, 300); __memset(s, 17, 300); __memcpy(d, s, n); c = d[299] - d[256];' 221
+
+# typed pointer arithmetic keeps the element type and a negative difference
+# stays negative when compared as a 64-bit value.
+run_case typedptrmul '' '' '#pragma cout int32_t c=%r4' \
+    'int32_t x = 5; int32_t *p = &x; c = (int32_t)((p - 1) - (p - 2));' 1
+run_case ptrdiffneg '' '' '#pragma cout int32_t c=%r4' \
+    'int32_t x = 5; int32_t *p = &x; int32_t *q = p + 2; c = ((p - q) < 0) ? 1 : 2;' 1
+
+# 16-byte values in a down-growing ctemp area are contiguous and correctly
+# addressed through &local.
+run_case longdoubledown '' '' '#pragma cout int32_t c=%r4' \
+    'long double x = 1.5; x = x / 7.0; long double *p = (long double *)&x; c = (*p == x);' 1
+run_case vectorlocal '' '' '#pragma cout int32_t c=%r4' \
+    '__vector unsigned int v; v = __vec_splats_u4(0x12345678); c = __vec_extract_s4(v, 0) & 0xFF;' 120 \
+    '#pragma cscratch %r0, %r1, %r5, %r6, %v6, %v8'
+
+# do/while condition evaluation uses the floating compare, not the raw bits.
+run_case dowhilefloat '' '' '#pragma cout int32_t c=%r4' \
+    'float f = -0.0f; int32_t i = 0; do { i++; if (i >= 3) break; } while (f); c = i;' 1
+
+# usual arithmetic conversions: a 64-bit unsigned operand makes the operation
+# unsigned; integer conversions to float/double use the full 64 bits.
+run_case mixedu64 '' '' '#pragma cout int32_t c=%r4' \
+    'c = ((int64_t)-1 < (uint64_t)1);' 0
+run_case u64todouble '' '' '#pragma cout int32_t c=%r4' \
+    'uint64_t u = 1; double d = (double)u; c = (d > 0.5);' 1
+run_case i64tofloat '' '' '#pragma cout int32_t c=%r4' \
+    'int64_t v = 0x100000000; float f = (float)v; c = (f > 1.0f);' 1
+
+# __facility must agree with a direct STFLE list at bits above 63 and at 255.
+run_case facilityhigh '         LGR   %r8,%r15
+         AGHI  %r8,-704
+         XC    0(32,%r8),0(%r8)
+         LGHI  %r0,3
+         STFLE 0(%r8)' \
+    '#pragma cin uint8_t *fac=%r8' '#pragma cout int32_t c=%r4' \
+    'c = (__facility(0) == __facility_test(fac, 0)) + ((__facility(69) == __facility_test(fac, 69)) << 1) + ((__facility(129) == __facility_test(fac, 129)) << 2) + ((__facility(255) == __facility_test(fac, 255)) << 3);' 15
+
+# __stfle stores exactly one doubleword and leaves the rest of the area alone.
+run_case stfleguard '         LGR   %r2,%r15
+         AGHI  %r2,-704
+         MVI   8(%r2),238' \
+    '#pragma cin uint8_t *area=%r2' '#pragma cout int32_t c=%r4' \
+    'c = 7; c = __stfle(area); c = area[8];' 238
+
 # the runnable Linux example in docs/examples
 case_n=$((case_n + 1))
 if "$z" -elf -o "$tmp/example.o" "$root/docs/examples/cblock-linux.za" >"$tmp/example.zerr" 2>&1 &&
