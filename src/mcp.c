@@ -21,6 +21,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "util.h"
@@ -565,6 +566,40 @@ static unsigned char *b64_decode(const char *s, size_t n, size_t *len) {
     return out;
 }
 
+#ifdef __MVS__
+/* z/OS UNIX has no mkdtemp.  Create the directory with mkdir, which is
+ * atomic: an existing name (file, directory or symlink) fails with EEXIST,
+ * so retry with a new six-character base-36 suffix. */
+static char *za_mkdtemp(char *tpl) {
+    static const char digits[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+    static unsigned long seq;
+    size_t n = strlen(tpl);
+    unsigned long seed;
+    int tries;
+    if (n < 6 || strcmp(tpl + n - 6, "XXXXXX") != 0) {
+        errno = EINVAL;
+        return NULL;
+    }
+    seed = (unsigned long)getpid() * 2654435761UL;
+    seed ^= (unsigned long)time(NULL) * 2246822519UL;
+    seed ^= ++seq * 3266489917UL;
+    for (tries = 0; tries < 100; tries++) {
+        unsigned long v = seed + (unsigned long)tries * 40503UL;
+        int i;
+        for (i = 5; i >= 0; i--) {
+            tpl[n - 6 + (size_t)i] = digits[v % 36];
+            v /= 36;
+        }
+        if (mkdir(tpl, 0700) == 0) return tpl;
+        if (errno != EEXIST) return NULL;
+    }
+    errno = EEXIST;
+    return NULL;
+}
+#else
+#define za_mkdtemp mkdtemp
+#endif
+
 /* a temporary directory for one tool call */
 typedef struct {
     char *dir;
@@ -577,7 +612,7 @@ static int tmp_open(Tmp *t) {
     memset(t, 0, sizeof *t);
     if (!base || !*base) base = "/tmp";
     tpl = xasprintf("%s/zosasm-mcp-XXXXXX", base);
-    t->dir = mkdtemp(tpl);
+    t->dir = za_mkdtemp(tpl);
     if (t->dir) {
         t->dir = tpl;
         return 1;
