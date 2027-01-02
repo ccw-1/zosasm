@@ -500,6 +500,30 @@ grep -q 'outside the workspace' $T/m.out; check "mcp .. out of the workspace is 
 printf '%s\n' '{"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"zosasm_assemble","arguments":{"path":"'$P'/testdata/hello.za"}}}' | ZOSASM_UNRESTRICTED=1 $M 2>/dev/null > $T/m.out
 grep -q '"success":true' $T/m.out; check "mcp ZOSASM_UNRESTRICTED lifts the limit" $? 0
 
+# hex2za hand-tool tests
+HZ=build/hex2za
+$HZ -h | grep -q "hand-tool"; check "hex2za -h identifies hand-tool" $? 0
+$HZ -bogus 2>/dev/null; check "hex2za bad option exit" $? 2
+$HZ $T/missing.hex 2>/dev/null; check "hex2za missing file exit" $? 1
+printf "1812 07fe\n" | $HZ > $T/hz1.out; check "hex2za basic exit" $? 0
+grep -q "lr	%r1,%r2" $T/hz1.out; check "hex2za decoded lr" $? 0
+grep -q "br	%r14" $T/hz1.out; check "hex2za decoded br" $? 0
+# forward branch within range produces synthetic label
+printf "a7840005 47f00000 1812 1834\n" | $HZ > $T/hz2.out
+grep -q "bre	L000a" $T/hz2.out; check "hex2za branch in range uses synthetic label" $? 0
+grep -q "0xa 10:	L000a:	lr	%r3,%r4" $T/hz2.out; check "hex2za label printed at target offset" $? 0
+# branch out of range produces numeric target
+printf "a7840100 1812\n" | $HZ > $T/hz3.out
+grep -q "bre	512" $T/hz3.out; check "hex2za branch out of range uses numeric target" $? 0
+# backward branch within range
+printf "1812 1812 a7f4fffe\n" | $HZ > $T/hz4.out
+grep -q "0x0 0:	L0000:	lr	%r1,%r2" $T/hz4.out; check "hex2za backward branch target label definition" $? 0
+grep -q "bru	L0000" $T/hz4.out; check "hex2za backward branch operand label" $? 0
+# comments, 0x prefixes and file input
+printf "/* header */ 0x1812 // load\n# return\n0x07fe\n" > $T/hz_test.hex
+$HZ $T/hz_test.hex > $T/hz5.out; check "hex2za file input exit" $? 0
+cmp -s $T/hz1.out $T/hz5.out; check "hex2za comments and 0x prefixes filtered" $? 0
+
 rm -rf $T
 [ $fail = 0 ] && echo "tests/run_cli_tests.sh: ok"
 exit $fail
