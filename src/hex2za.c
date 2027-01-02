@@ -4,8 +4,10 @@
  * z/Architecture instructions with machine code and instruction descriptions.
  * The instruction tables are generated from isa/isa.json via tools/isagen.c.
  *
- * Branch targets within the disassembled code range are assigned synthetic
- * labels (L0000, L000a, ...) instead of raw numeric offsets.
+ * Uses dynamic programming heuristics to discover the globally optimal
+ * instruction sequence, handling unaligned prefixes, embedded data, and branch
+ * target consistency. Branch targets within the disassembled range receive
+ * synthetic labels (L0000, L000a, ...) instead of numeric offsets.
  */
 #include <ctype.h>
 #include <stdio.h>
@@ -22,6 +24,18 @@ typedef struct {
     const IsaInst *in;
     int64_t vals[6];
 } DecodedItem;
+
+typedef struct {
+    DecodedItem *v;
+    size_t n, cap;
+} DecodedVec;
+
+typedef struct {
+    const IsaInst *in;
+    int64_t vals[6];
+    int has_branch;
+    int64_t target;
+} Candidate;
 
 static void usage(FILE *f) {
     fprintf(f, "usage: hex2za [-h] [FILE]\n"
@@ -80,6 +94,108 @@ static void slurp_hex_all(FILE *in, Buf *out) {
     }
 }
 
+/* Dynamic programming instruction planning:
+ * Discovers the optimal sequence of instructions and raw data bytes to maximize
+ * valid instruction coverage and branch target consistency across the stream. */
+static void plan_disassembly(const uint8_t *raw, size_t nbytes, DecodedVec *out_items,
+                             uint8_t *has_label) {
+    if (nbytes == 0) return;
+
+    Candidate *cand = xcalloc(nbytes * sizeof *cand);
+    size_t i;
+    for (i = 0; i < nbytes; i++) {
+        int64_t v[6] = {0};
+        const IsaInst *inst = isa_decode(raw + i, nbytes - i, v);
+        if (inst && isa_rules_ok(inst, v)) {
+            cand[i].in = inst;
+            memcpy(cand[i].vals, v, sizeof v);
+
+            IsaSlots sl;
+            isa_slots(inst, &sl);
+            int s;
+            for (s = 0; s < sl.n; s++) {
+                if (sl.s[s].kind == SK_REL) {
+                    int fld = sl.s[s].field;
+                    cand[i].has_branch = 1;
+                    cand[i].target = (int64_t)i + 2 * v[fld];
+                    break;
+                }
+            }
+        }
+    }
+
+    /* Backward pass: calculate maximum reward from each offset to the end */
+    int *dp = xcalloc((nbytes + 1) * sizeof *dp);
+    int *choice = xcalloc((nbytes + 1) * sizeof *choice);
+    dp[nbytes] = 0;
+
+    for (i = nbytes; i > 0; i--) {
+        size_t off = i - 1;
+
+        /* Option 1: Data byte fallback */
+        int best_score = dp[off + 1];
+        int best_choice = 0; /* 0 means single data byte */
+
+        /* Option 2: Decode instruction at off */
+        if (cand[off].in) {
+            size_t ilen = cand[off].in->length;
+            if (off + ilen <= nbytes) {
+                int score = dp[off + ilen] + (int)(10 * ilen);
+
+                /* Branch target consistency bonus */
+                if (cand[off].has_branch) {
+                    int64_t tgt = cand[off].target;
+                    if (tgt >= 0 && (size_t)tgt <= nbytes) {
+                        if ((size_t)tgt == nbytes || cand[tgt].in) {
+                            score += 40;
+                        }
+                    }
+                }
+
+                if (score > best_score) {
+                    best_score = score;
+                    best_choice = (int)ilen;
+                }
+            }
+        }
+
+        dp[off] = best_score;
+        choice[off] = best_choice;
+    }
+
+    /* Forward pass: materialize chosen instructions and mark branch labels */
+    size_t cur = 0;
+    while (cur < nbytes) {
+        DecodedItem item;
+        memset(&item, 0, sizeof item);
+        item.off = cur;
+
+        int ch = choice[cur];
+        if (ch > 0 && cand[cur].in) {
+            item.in = cand[cur].in;
+            item.len = cand[cur].in->length;
+            memcpy(item.vals, cand[cur].vals, sizeof cand[cur].vals);
+
+            if (cand[cur].has_branch) {
+                int64_t tgt = cand[cur].target;
+                if (tgt >= 0 && (size_t)tgt <= nbytes) {
+                    has_label[tgt] = 1;
+                }
+            }
+            cur += item.len;
+        } else {
+            item.in = NULL;
+            item.len = 1;
+            cur += 1;
+        }
+        vec_push(out_items, item);
+    }
+
+    free(cand);
+    free(dp);
+    free(choice);
+}
+
 int main(int argc, char **argv) {
     const char *inpath = NULL;
     FILE *in = stdin;
@@ -120,46 +236,11 @@ int main(int argc, char **argv) {
 
     size_t nbytes = raw.len;
     uint8_t *has_label = xcalloc(nbytes + 1);
+    DecodedVec items = {0};
 
-    /* Pass 1: Decode instructions and record branch targets within range */
-    Vec(DecodedItem) items = {0};
+    plan_disassembly((const uint8_t *)raw.p, nbytes, &items, has_label);
 
-    size_t off = 0;
-    while (off < nbytes) {
-        DecodedItem item;
-        memset(&item, 0, sizeof item);
-        item.off = off;
-
-        int64_t vals[6] = {0};
-        const IsaInst *inst = isa_decode((const uint8_t *)raw.p + off, nbytes - off, vals);
-        if (inst && isa_rules_ok(inst, vals)) {
-            item.in = inst;
-            item.len = inst->length;
-            memcpy(item.vals, vals, sizeof vals);
-
-            IsaSlots sl;
-            isa_slots(inst, &sl);
-            int sidx;
-            for (sidx = 0; sidx < sl.n; sidx++) {
-                if (sl.s[sidx].kind == SK_REL) {
-                    int fld = sl.s[sidx].field;
-                    int64_t target = (int64_t)off + 2 * vals[fld];
-                    if (target >= 0 && (size_t)target <= nbytes) {
-                        has_label[target] = 1;
-                    }
-                }
-            }
-            off += inst->length;
-        } else {
-            /* Fallback to raw data: advance 1 byte so decoder resynchronizes */
-            item.in = NULL;
-            item.len = 1;
-            off += 1;
-        }
-        vec_push(&items, item);
-    }
-
-    /* Pass 2: Output disassembled instructions with synthetic labels */
+    /* Output disassembled instructions and data with synthetic labels */
     size_t idx;
     for (idx = 0; idx < items.n; idx++) {
         const DecodedItem *it = &items.v[idx];
