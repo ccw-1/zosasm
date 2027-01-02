@@ -4,7 +4,12 @@ Versions follow semantic versioning (`src/version.h`); releases are git tags
 `vX.Y.Z`. Things not compared with IBM's tools are marked in the User's Guide
 (section 14).
 
-## Unreleased
+## 0.9.0 - 2027-01-02
+
+* Added `hex2za` hand-tool: CLI utility to decode hexadecimal machine code into
+  zosasm assembly format using the instruction tables generated from `isa/isa.json`.
+  Supports synthetic branch target labels (`L0000`, `L000a`, etc.) for destinations
+  within the disassembled range, strips line and block comments, and filters `0x` prefixes.
 
 * CBLOCK: 16-byte values (`long double`, `__vector`) in a `ctemp ... down`
   area are now stored contiguously in big-endian order and `&local` points

@@ -2,7 +2,7 @@
 #ifndef ZA_VERSION_H
 #define ZA_VERSION_H
 
-#define ZASM_VERSION_NUM 800 /* major * 10000 + minor * 100 + patch */
-#define ZASM_VERSION_STR "0.8.0"
+#define ZASM_VERSION_NUM 900 /* major * 10000 + minor * 100 + patch */
+#define ZASM_VERSION_STR "0.9.0"
 
 #endif
