@@ -523,10 +523,10 @@ grep -q "bru	L0000" $T/hz4.out; check "hex2za backward branch operand label" $? 
 printf "/* header */ 0x1812 // load\n# return\n0x07fe\n" > $T/hz_test.hex
 $HZ $T/hz_test.hex > $T/hz5.out; check "hex2za file input exit" $? 0
 cmp -s $T/hz1.out $T/hz5.out; check "hex2za comments and 0x prefixes filtered" $? 0
-# unknown / raw bytes emit 1-byte dc X'...' and resynchronize at next valid instruction
+# unknown / raw bytes emit 1-byte dc X'...' and resynchronize at 2-byte aligned instruction
 printf "AB0A10\n" | $HZ > $T/hz6.out; check "hex2za raw bytes exit" $? 0
-grep -q "0x0 0:	dc	X'ab'" $T/hz6.out; check "hex2za 1-byte fallback on invalid opcode" $? 0
-grep -q "0x1 1:	svc	16" $T/hz6.out; check "hex2za resynchronizes at next byte to decode svc 16" $? 0
+grep -q "0x1 1:	dc	X'ab'" $T/hz6.out; check "hex2za 1-byte fallback on invalid opcode" $? 0
+grep -q "0x2 2:	svc	16" $T/hz6.out; check "hex2za resynchronizes at aligned byte to decode svc 16" $? 0
 
 rm -rf $T
 [ $fail = 0 ] && echo "tests/run_cli_tests.sh: ok"
