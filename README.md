@@ -24,6 +24,7 @@ build/zosasm -o old.o old.za      # assemble old.za -> GOFF object
 build/obj2goff -o old.goff.o old.obj  # OBJ/XOBJ -> GOFF
 build/goffedit -o old.json old.goff.o  # GOFF -> editable JSON
 build/goffedit -r -o old.goff.o old.json  # JSON -> GOFF
+build/hex2za < hex.txt            # hex machine code -> zosasm assembly (hand-tool)
 build/zosasm -dump old.o          # print GOFF HDR/ESD/TXT/RLD/LEN/END, IDRL
 build/zosasm -disasm old.o -o back.za   # GOFF object -> zosasm source
 ```
@@ -68,7 +69,7 @@ stricter than the C99 default:
 ```sh
 make CC="xlc -q64 -qascii" \
      CFLAGS_ALL="-O2 -qlanglvl=stdc99 -D_XOPEN_SOURCE=600 -D_OPEN_THREADS=1" \
-     build/zosasm build/hlasm2za build/zafmt build/goffedit build/obj2goff
+     build/zosasm build/hlasm2za build/zafmt build/goffedit build/obj2goff build/hex2za
 ```
 
 `-qlanglvl=stdc99` is what makes `INT64_MAX` and friends visible, and
