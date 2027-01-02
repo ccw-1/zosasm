@@ -252,19 +252,13 @@ int main(int argc, char **argv) {
                 }
             }
         } else {
-            /* Raw data display */
-            if (it->len == 4) {
-                uint32_t val = ((uint32_t)(uint8_t)raw.p[cur_off] << 24) |
-                               ((uint32_t)(uint8_t)raw.p[cur_off + 1] << 16) |
-                               ((uint32_t)(uint8_t)raw.p[cur_off + 2] << 8) |
-                               (uint32_t)(uint8_t)raw.p[cur_off + 3];
-                fprintf(stdout, ".long\t0x%08x", (unsigned int)val);
-            } else if (it->len == 2) {
-                uint16_t val = ((uint16_t)(uint8_t)raw.p[cur_off] << 8) | (uint16_t)(uint8_t)raw.p[cur_off + 1];
-                fprintf(stdout, ".short\t0x%04x", (unsigned int)val);
-            } else {
-                fprintf(stdout, ".byte\t0x%02x", (unsigned int)(uint8_t)raw.p[cur_off]);
+            /* Raw data display in zosasm syntax (DC X'...') */
+            fprintf(stdout, "dc\tX'");
+            size_t bidx;
+            for (bidx = 0; bidx < it->len; bidx++) {
+                fprintf(stdout, "%02x", (unsigned char)raw.p[cur_off + bidx]);
             }
+            fprintf(stdout, "'");
         }
 
         /* Machine code and description in comment */

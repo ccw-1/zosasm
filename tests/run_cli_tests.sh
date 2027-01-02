@@ -523,6 +523,10 @@ grep -q "bru	L0000" $T/hz4.out; check "hex2za backward branch operand label" $? 
 printf "/* header */ 0x1812 // load\n# return\n0x07fe\n" > $T/hz_test.hex
 $HZ $T/hz_test.hex > $T/hz5.out; check "hex2za file input exit" $? 0
 cmp -s $T/hz1.out $T/hz5.out; check "hex2za comments and 0x prefixes filtered" $? 0
+# unknown / raw bytes emit dc X'...' syntax
+printf "0000 00\n" | $HZ > $T/hz6.out; check "hex2za raw bytes exit" $? 0
+grep -q "dc	X'0000'" $T/hz6.out; check "hex2za dc X'0000'" $? 0
+grep -q "dc	X'00'" $T/hz6.out; check "hex2za dc X'00'" $? 0
 
 rm -rf $T
 [ $fail = 0 ] && echo "tests/run_cli_tests.sh: ok"
