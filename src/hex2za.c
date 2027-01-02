@@ -151,12 +151,10 @@ int main(int argc, char **argv) {
             }
             off += inst->length;
         } else {
-            /* Fallback to raw data */
-            size_t rem = nbytes - off;
-            size_t dlen = (rem >= 4) ? 4 : (rem >= 2) ? 2 : 1;
+            /* Fallback to raw data: advance 1 byte so decoder resynchronizes */
             item.in = NULL;
-            item.len = dlen;
-            off += dlen;
+            item.len = 1;
+            off += 1;
         }
         vec_push(&items, item);
     }
