@@ -44,6 +44,9 @@ printed here is that file, and the test suite assembles each of them.
 20. Formatting source: `zafmt`
 21. Debug information for dbx and LLDB: `-g`
 22. Inline C blocks (`#pragma cblock`)
+23. Converting old OBJ and XOBJ objects: `obj2goff`
+24. Editing GOFF through JSON: `goffedit`
+25. Disassembling hexadecimal machine code: `hex2za`
 
 ### Feature index
 
@@ -1436,6 +1439,9 @@ zosasm [-generic] [-o out.za] -disasm file.o
 zosasm [-o dir] -unpack file.o
 hlasm2za [options] input.asm        (section 16)
 zafmt [options] [file ...]          (chapter 20)
+obj2goff [-o FILE] [-no-sym] [-dwarf] FILE.obj (chapter 23)
+goffedit [-r] [-o FILE] [--compact] [--check] FILE (chapter 24)
+hex2za [-h] [FILE]                  (chapter 25)
 ```
 
 | option | meaning |
@@ -3385,3 +3391,30 @@ referenced offsets and emits anchors. A label, relocation or entry point uses
 the anchor, so inserting bytes before it moves the location. `length: "auto"`
 makes an element length follow its text. See `docs/GOFFEDIT.md` for the schema,
 editing rules and current caveats.
+
+---
+
+## 25. Disassembling hexadecimal machine code: `hex2za`
+
+`hex2za` is a hand-tool to decode hexadecimal machine code bytes into zosasm assembly format. It reads from standard input or a file, and uses the instruction table generated from `isa/isa.json`.
+
+```text
+hex2za [-h] [FILE]
+```
+
+`hex2za` prints the byte offset in hex and decimal, the instruction with its operands, and the machine code bytes and instruction description in a trailing comment:
+
+```sh
+printf 'a7840005 47f00000 1812 1834\n' | hex2za
+```
+
+Output:
+
+```text
+0x0 0:	bre	L000a		//  a7 84 00 05 ( branch on equal )
+0x4 4:	b	0		//  47 f0 00 00 ( unconditional branch )
+0x8 8:	lr	%r1,%r2		//  18 12 ( load (32) )
+0xa 10:	L000a:	lr	%r3,%r4		//  18 34 ( load (32) )
+```
+
+Branch targets that fall within the range of disassembled code receive synthetic labels (`L0000`, `L000a`, ...). Targets outside the range remain numeric numbers. Unrecognized bytes are emitted as `dc X'...'` constants. Line comments (`//`, `#`), block comments, whitespace, and `0x`/`0X` hex prefixes in the input are automatically skipped.
